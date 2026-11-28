@@ -1,12 +1,13 @@
 {% extends "main/base.html" %}
 {% load static %}
 {% block title %}{{ pacote.nome }} | Fotógrafo{% endblock %}
+{% block body_class %}detail-page{% endblock %}
 {% block content %}
 <section class="secao detalhe">
     <div class="container">
         <div class="conteudo-principal">
             {% if pacote.foto %}
-            <img class="detalhe-imagem" src="{{ pacote.foto.url }}" alt="Foto do pacote {{ pacote.nome }}">
+            <img class="detalhe-imagem" src="{{ pacote.foto.url }}" data-fallback="{% static 'img/foto-padrao.jpg' %}" alt="Foto do pacote {{ pacote.nome }}">
             {% else %}
             <img class="detalhe-imagem" src="{% static 'img/foto-padrao.jpg' %}" alt="Imagem padrão para o pacote {{ pacote.nome }}">
             {% endif %}
@@ -22,8 +23,10 @@
             {% else %}
             <p>Nenhum item informado.</p>
             {% endif %}
-            <a href="{% url 'orcamento' %}" class="botao" style="margin-top:1.5rem;">Solicitar orçamento para este pacote</a>
-            <a href="{% url 'pacote_lista' %}" class="botao botao-secundario" style="margin-left:0.75rem;margin-top:0.5rem;">Voltar aos pacotes</a>
+            <div class="detail-actions">
+                <a href="{% url 'orcamento' %}" class="botao">Solicitar orçamento para este pacote</a>
+                <a href="{% url 'pacote_lista' %}" class="botao botao-secundario">Voltar aos pacotes</a>
+            </div>
         </div>
     </div>
 </section>

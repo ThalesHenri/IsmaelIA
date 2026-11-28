@@ -1,0 +1,149 @@
+{% extends "main/base.html" %}
+
+{% block title %}Fotos de {{ evento.nome }} | Área do fotógrafo{% endblock %}
+{% block body_class %}photographer-page{% endblock %}
+
+{% block content %}
+<section class="photographer-shell">
+  <a class="back-link" href="{% url 'evento_lista' %}">← Voltar aos eventos</a>
+  <div class="photographer-heading photo-manager-heading">
+    <div>
+      <span class="photographer-eyebrow">FOTOS DO EVENTO</span>
+      <h1>{{ evento.nome }}</h1>
+      <p>{{ evento.data|date:"d/m/Y" }}{% if evento.local %} · {{ evento.local }}{% endif %}</p>
+    </div>
+    <span class="photo-total"><strong>{{ total_fotos }}</strong> foto(s)</span>
+  </div>
+
+  {% if messages %}
+    <div class="photographer-messages" role="status">
+      {% for message in messages %}<p>{{ message }}</p>{% endfor %}
+    </div>
+  {% endif %}
+
+  <div class="photographer-card upload-card">
+    <div>
+      <span class="photographer-eyebrow">ENVIO EM LOTE</span>
+      <h2>Adicione fotos à galeria</h2>
+      <p>As imagens originais ficam protegidas e serão indexadas para a busca facial do evento.</p>
+    </div>
+    <form method="post" enctype="multipart/form-data" class="photographer-form upload-form">
+      {% csrf_token %}
+      <div class="form-field{% if form.fotos.errors %} has-error{% endif %}">
+        {{ form.fotos.label_tag }}
+        {{ form.fotos }}
+        {% if form.fotos.help_text %}<small>{{ form.fotos.help_text }}</small>{% endif %}
+        {% for error in form.fotos.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
+      </div>
+      <div class="upload-selection" id="upload-selection" aria-live="polite">
+        Selecione uma ou mais imagens para ver os nomes dos arquivos.
+      </div>
+      <button class="photographer-button" type="submit">Enviar fotos</button>
+    </form>
+  </div>
+
+  <div class="photographer-card legacy-photo-notice">
+    <p>
+      <strong>{{ fotos_na_raiz|length }} foto(s) na raiz.</strong>
+      Elas continuam disponíveis nas buscas, mas não estão associadas a {{ evento.nome }}.
+    </p>
+  </div>
+
+  <div class="photo-library-heading">
+    <div>
+      <span class="photographer-eyebrow">GALERIA PRIVADA</span>
+      <h2>Fotos enviadas</h2>
+    </div>
+  </div>
+  {% if fotos %}
+    <div class="uploaded-photo-grid">
+      {% for foto in fotos %}
+        <article class="uploaded-photo">
+          <img
+            class="uploaded-photo-preview"
+            src="{% url 'fotografo_foto_preview' foto.pk %}"
+            alt="Prévia de {{ foto.legenda|default:'foto do evento' }}"
+            loading="lazy"
+          >
+          <div class="uploaded-photo-caption">
+            <strong>{{ foto.legenda|default:"Foto do evento" }}</strong>
+            <span>Enviada em {{ foto.criado_em|date:"d/m/Y H:i" }}</span>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="photographer-card empty-events">
+      <h2>Nenhuma foto enviada ainda</h2>
+      <p>Selecione os arquivos acima para começar a montar esta galeria.</p>
+    </div>
+  {% endif %}
+  {% if fotos_na_raiz %}
+    <div class="photo-library-heading">
+      <div>
+        <span class="photographer-eyebrow">ARQUIVOS NÃO VINCULADOS</span>
+        <h2>Fotos na raiz</h2>
+      </div>
+    </div>
+    <div class="uploaded-photo-grid">
+      {% for nome in fotos_na_raiz %}
+        <article class="uploaded-photo">
+          <img
+            class="uploaded-photo-preview"
+            src="{% url 'fotografo_foto_raiz_preview' nome %}"
+            alt="Prévia da foto {{ nome }} na raiz"
+            loading="lazy"
+          >
+          <div class="uploaded-photo-caption">
+            <strong>{{ nome }}</strong>
+            <span>Arquivo na raiz; não vinculado a um evento</span>
+            <form method="post" action="{% url 'vincular_foto_raiz' %}" class="photographer-form">
+              {% csrf_token %}
+              <input type="hidden" name="nome" value="{{ nome }}">
+              <label for="evento-foto-{{ forloop.counter }}">Vincular ao evento</label>
+              <select id="evento-foto-{{ forloop.counter }}" name="evento" required>
+                {% for evento_disponivel in eventos_disponiveis %}
+                  <option value="{{ evento_disponivel.pk }}" {% if evento_disponivel.pk == evento.pk %}selected{% endif %}>
+                    {{ evento_disponivel.nome }}
+                  </option>
+                {% endfor %}
+              </select>
+              <button class="photographer-button" type="submit">Vincular foto</button>
+            </form>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+  {% endif %}
+  {% if pagina.has_other_pages %}
+    <nav class="photo-pagination" aria-label="Paginação das fotos">
+      {% if pagina.has_previous %}
+        <a href="?pagina={{ pagina.previous_page_number }}">← Anterior</a>
+      {% endif %}
+      <span>Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+      {% if pagina.has_next %}
+        <a href="?pagina={{ pagina.next_page_number }}">Próxima →</a>
+      {% endif %}
+    </nav>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const input = document.getElementById("id_fotos");
+  const selection = document.getElementById("upload-selection");
+  if (!input || !selection) return;
+
+  input.addEventListener("change", function () {
+    const files = Array.from(input.files || []);
+    selection.textContent = files.length
+      ? files.length + (files.length === 1 ? " foto selecionada: " : " fotos selecionadas: ")
+        + files.slice(0, 3).map(file => file.name).join(", ")
+        + (files.length > 3 ? " e mais " + (files.length - 3) : "")
+      : "Selecione uma ou mais imagens para ver os nomes dos arquivos.";
+  });
+});
+</script>
+{% endblock %}

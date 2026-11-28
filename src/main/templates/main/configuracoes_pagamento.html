@@ -1,0 +1,43 @@
+{% extends "main/base.html" %}
+
+{% block title %}Configurar Mercado Pago | Área do fotógrafo{% endblock %}
+{% block body_class %}photographer-page{% endblock %}
+
+{% block content %}
+<section class="photographer-shell">
+  <a class="back-link" href="{% url 'evento_lista' %}">← Voltar aos eventos</a>
+  <div class="photographer-card event-form-card">
+    <span class="photographer-eyebrow">PAGAMENTOS</span>
+    <h1>Mercado Pago</h1>
+    <p>Cadastre o Access Token da sua conta para gerar links de pagamento do Checkout Pro.</p>
+
+    {% if messages %}
+      <div class="photographer-messages" role="status">
+        {% for message in messages %}<p>{{ message }}</p>{% endfor %}
+      </div>
+    {% endif %}
+
+    {% if token_configurado %}
+      <p>Já existe um Access Token configurado. O valor não é exibido nesta página.</p>
+    {% else %}
+      <p>Ainda não há um Access Token configurado.</p>
+    {% endif %}
+
+    <form method="post" class="photographer-form">
+      {% csrf_token %}
+      {% for field in form %}
+        <div class="form-field{% if field.errors %} has-error{% endif %}">
+          {{ field.label_tag }}
+          {{ field }}
+          {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
+          {% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
+        </div>
+      {% endfor %}
+      <div class="form-actions">
+        <a class="photographer-button button-secondary" href="{% url 'evento_lista' %}">Cancelar</a>
+        <button class="photographer-button" type="submit">Salvar configuração</button>
+      </div>
+    </form>
+  </div>
+</section>
+{% endblock %}

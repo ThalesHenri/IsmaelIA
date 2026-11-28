@@ -6,19 +6,59 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#000000">
     <title>{% block title %}Ismael Pessoa — Fotografia{% endblock %}</title>
-    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=3">
+    <link rel="icon" href="{% static 'img/LogoIsmael.jpeg' %}" type="image/jpeg">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=8">
     <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
     {% block extra_css %}{% endblock %}
 </head>
-<body class="{% block body_class %}scan-page{% endblock %}">
+<body class="{% block body_class %}site-page{% endblock %}">
     <header class="site-header">
         <div class="container header-inner">
-            <a href="{% url 'scan' %}" class="logo">
-                <span class="logo-mark">IP</span>
-                <span class="logo-text">Ismael Pessoa</span>
+            <a href="{% url 'home' %}" class="logo">
+                <img src="{% static 'img/LogoIsmael.jpeg' %}" alt="Ismael Pessoa — Fotógrafo Social">
             </a>
+            <nav class="site-nav" aria-label="Navegação principal">
+                <a href="{% url 'home' %}">Início</a>
+                <a href="{% url 'postagem_lista' %}">Portfólio</a>
+                <a href="{% url 'pacote_lista' %}">Pacotes</a>
+                <a href="{% url 'scan' %}">Encontre suas fotos</a>
+                <a href="{% url 'orcamento' %}">Orçamento</a>
+                {% if request.user.is_staff %}
+                    <a class="nav-photographer" href="{% url 'evento_lista' %}">Painel</a>
+                    <a class="nav-photographer" href="{% url 'configuracoes_pagamento' %}">Pagamento</a>
+                    <a class="nav-photographer" href="{% url 'colaborador_lista' %}">Colaboradores</a>
+                    <form method="post" action="{% url 'fotografo_logout' %}">
+                        {% csrf_token %}
+                        <button type="submit">Sair</button>
+                    </form>
+                {% else %}
+                    <a class="nav-photographer" href="{% url 'fotografo_login' %}">Fotógrafo</a>
+                {% endif %}
+            </nav>
         </div>
     </header>
+
+    {% if colaboradores %}
+    <section class="collaborators-banner" aria-labelledby="collaborators-title">
+        <div class="container">
+            <h2 id="collaborators-title">Nossos colaboradores</h2>
+            <div class="collaborators-list">
+                {% for colaborador in colaboradores %}
+                <article class="collaborator-card">
+                    <img src="{{ colaborador.logo.url }}" alt="Logo de {{ colaborador.nome }}" loading="lazy">
+                    <div class="collaborator-info">
+                        <h3>{{ colaborador.nome }}</h3>
+                        <div class="collaborator-links">
+                            <a href="{{ colaborador.instagram_url }}" target="_blank" rel="noopener noreferrer">Instagram</a>
+                            <a href="{{ colaborador.whatsapp_url }}" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+                        </div>
+                    </div>
+                </article>
+                {% endfor %}
+            </div>
+        </div>
+    </section>
+    {% endif %}
 
     <main class="site-main">
         {% block content %}{% endblock %}
@@ -26,12 +66,13 @@
 
     <footer class="site-footer">
         <div class="container footer-inner">
+            <a class="footer-brand" href="{% url 'home' %}">ISMAEL PESSOA <span>FOTOGRAFIA SOCIAL</span></a>
             <p class="footer-copy">&copy; 2026 Ismael Pessoa — Fotografia de Eventos.</p>
-            <p class="footer-note">Suas fotos, seu evento. Protegidas com marca d'água.</p>
+            <p class="footer-note">Histórias reais, lembranças para sempre.</p>
         </div>
     </footer>
 
-    <script src="{% static 'js/app.js' %}"></script>
+    <script src="{% static 'js/app.js' %}?v=6"></script>
     {% block extra_js %}{% endblock %}
 </body>
 </html>

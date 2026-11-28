@@ -1,6 +1,19 @@
 """Modelos para digitalização facial de clientes em eventos."""
+from pathlib import Path
+from uuid import uuid4
+
 from django.db import models
+from django.core.validators import MinValueValidator
+from django.utils.text import slugify
 from django.utils.crypto import get_random_string
+
+from main.storage import FotosEventoStorage
+
+
+def caminho_foto_evento(instance, filename):
+    """Separa os originais por evento mantendo nomes únicos e previsíveis."""
+    extensao = Path(filename).suffix.lower()
+    return f"{instance.evento.slug}/{uuid4().hex}{extensao}"
 
 
 class EventoDigitalizacao(models.Model):
@@ -9,6 +22,13 @@ class EventoDigitalizacao(models.Model):
     slug = models.SlugField(max_length=250, unique=True, verbose_name="URL amigável")
     data = models.DateField(verbose_name="Data do evento")
     local = models.CharField(max_length=200, blank=True, verbose_name="Local")
+    preco_unitario = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        default=0,
+        validators=[MinValueValidator(0)],
+        verbose_name="Preço por foto",
+    )
     ativo = models.BooleanField(default=True, verbose_name="Ativo")
     criado_em = models.DateTimeField(auto_now_add=True)
 
@@ -19,8 +39,12 @@ class EventoDigitalizacao(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.slug:
-            from django.utils.text import slugify
-            self.slug = slugify(self.nome)
+            slug_base = slugify(self.nome) or "evento"
+            self.slug = slug_base
+            sufixo = 2
+            while type(self).objects.filter(slug=self.slug).exclude(pk=self.pk).exists():
+                self.slug = f"{slug_base}-{sufixo}"
+                sufixo += 1
         super().save(*args, **kwargs)
 
     def __str__(self):
@@ -35,7 +59,11 @@ class FotoEvento(models.Model):
         related_name="fotos_evento",
         verbose_name="Evento",
     )
-    imagem = models.ImageField(upload_to="eventos/fotos/", verbose_name="Imagem")
+    imagem = models.ImageField(
+        upload_to=caminho_foto_evento,
+        storage=FotosEventoStorage(),
+        verbose_name="Imagem",
+    )
     legenda = models.CharField(max_length=200, blank=True, verbose_name="Legenda")
     criado_em = models.DateTimeField(auto_now_add=True)
 
@@ -78,6 +106,31 @@ class SessaoDigitalizacao(models.Model):
         help_text="Arquivos da pasta de fotos do evento em que o rosto do cliente aparece",
     )
     pago = models.BooleanField(default=False, verbose_name="Pago")
+    pagamento_id = models.CharField(
+        max_length=100,
+        blank=True,
+        verbose_name="ID do pagamento",
+    )
+    pagamento_status = models.CharField(
+        max_length=30,
+        blank=True,
+        verbose_name="Status do pagamento",
+    )
+    mercado_pago_order_id = models.CharField(
+        max_length=100,
+        blank=True,
+        verbose_name="ID da Order do Mercado Pago",
+    )
+    mercado_pago_preference_id = models.CharField(
+        max_length=100,
+        blank=True,
+        verbose_name="ID da Preference do Mercado Pago",
+    )
+    checkout_url = models.URLField(
+        max_length=2048,
+        blank=True,
+        verbose_name="URL do Checkout Pro",
+    )
     criado_em = models.DateTimeField(auto_now_add=True)
 
     class Meta:

@@ -140,6 +140,16 @@ def listar_fotos_pasta():
     )
 
 
+def listar_fotos_na_raiz():
+    """Lista imagens diretamente na raiz, ainda não vinculadas a um evento."""
+    pasta = pasta_fotos()
+    return sorted(
+        caminho.name
+        for caminho in listar_fotos_pasta()
+        if caminho.parent == pasta
+    )
+
+
 def _carregar_cache():
     try:
         with open(arquivo_cache(), "rb") as f:
@@ -193,9 +203,13 @@ def indexar_pasta(progresso=None):
 # Busca
 # --------------------------------------------------------------------------
 
-def buscar_fotos_por_rosto(img_selfie):
+def buscar_fotos_por_rosto(img_selfie, evento_slug=None):
     """Retorna a lista de fotos (nome relativo) em que o rosto da selfie aparece,
-    da mais parecida para a menos parecida."""
+    da mais parecida para a menos parecida.
+
+    Ao receber um slug, limita os resultados às fotos desse evento e às fotos
+    antigas armazenadas diretamente na raiz da pasta de imagens.
+    """
     rostos = _extrair_rostos(img_selfie)
     if not rostos:
         raise RostoNaoEncontradoError(
@@ -207,6 +221,8 @@ def buscar_fotos_por_rosto(img_selfie):
     limite = limite_similaridade()
     encontrados = []
     for nome, vetores in indexar_pasta().items():
+        if evento_slug and not nome.startswith(f"{evento_slug}/"):
+            continue
         if len(vetores) == 0:
             continue
         similaridade = float(np.max(vetores @ vetor_cliente))

@@ -68,7 +68,7 @@
             <div class="card-pacote">
                 <h3>{{ pacote.nome }}</h3>
                 {% if pacote.foto %}
-                <img src="{{ pacote.foto.url }}" alt="Foto do pacote {{ pacote.nome }}" loading="lazy">
+                <img src="{{ pacote.foto.url }}" data-fallback="{% static 'img/foto-padrao.jpg' %}" alt="Foto do pacote {{ pacote.nome }}" loading="lazy">
                 {% else %}
                 <img src="{% static 'img/foto3.jpg' %}" alt="Imagem padrão para o pacote {{ pacote.nome }}" loading="lazy">
                 {% endif %}
@@ -93,7 +93,7 @@
             {% for postagem in postagens %}
             <div class="post-card">
                 {% if postagem.foto %}
-                <img src="{{ postagem.foto.url }}" alt="{{ postagem.titulo }}">
+                <img src="{{ postagem.foto.url }}" data-fallback="{% static 'img/foto3.jpg' %}" alt="{{ postagem.titulo }}">
                 {% else %}
                 <img src="{% static 'img/foto3.jpg' %}" alt="Fotógrafo em uma paisagem de montanha">
                 {% endif %}

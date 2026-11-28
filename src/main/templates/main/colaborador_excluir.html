@@ -1,0 +1,20 @@
+{% extends "main/base.html" %}
+
+{% block title %}Remover colaborador | Área do fotógrafo{% endblock %}
+{% block body_class %}photographer-page{% endblock %}
+
+{% block content %}
+<section class="photographer-shell">
+  <a class="back-link" href="{% url 'colaborador_lista' %}">← Voltar aos colaboradores</a>
+  <div class="photographer-card event-form-card">
+    <span class="photographer-eyebrow">CONFIRMAÇÃO</span>
+    <h1>Remover colaborador</h1>
+    <p>Tem certeza de que deseja remover "{{ colaborador.nome }}" do banner?</p>
+    <form method="post" class="form-actions">
+      {% csrf_token %}
+      <a class="photographer-button button-secondary" href="{% url 'colaborador_lista' %}">Cancelar</a>
+      <button class="photographer-button" type="submit">Remover colaborador</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

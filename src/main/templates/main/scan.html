@@ -7,13 +7,24 @@
 <section class="scan-section">
   <div class="scan-hero">
     <h1>Encontre suas fotos</h1>
-    <p>Escaneie seu rosto ou envie uma foto para localizar suas imagens no evento de Ismael Pessoa.</p>
-    {% if evento %}
-      <p class="evento-info"><strong>Evento:</strong> {{ evento.nome }} &bull; {{ evento.data|date:"d/m/Y" }}</p>
-    {% endif %}
+    <p>Escolha o evento e escaneie seu rosto ou envie uma foto para localizar suas imagens.</p>
   </div>
 
   <div class="scan-card">
+    {% if eventos %}
+      <div class="scan-event-selector">
+        <label for="eventoBusca">Selecione o evento</label>
+        <select id="eventoBusca" required>
+          <option value="">Escolha um evento</option>
+          {% for evento in eventos %}
+            <option value="{{ evento.pk }}">{{ evento.nome }} · {{ evento.data|date:"d/m/Y" }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    {% else %}
+      <p class="scan-event-empty">Nenhum evento está disponível para busca no momento.</p>
+    {% endif %}
+
     <div class="camera-box" id="cameraBox">
       <video id="video" autoplay playsinline muted></video>
       <canvas id="canvas"></canvas>
@@ -24,9 +35,9 @@
     </div>
 
     <div class="scan-controls">
-      <button type="button" class="btn btn-primary btn-scan" id="btnScan">Escanear Rosto</button>
-      <button type="button" class="btn btn-outline" id="btnUpload">Enviar Foto</button>
-      <input type="file" id="fileInput" accept="image/*" class="hidden">
+      <button type="button" class="btn btn-primary btn-scan" id="btnScan" disabled>Escanear Rosto</button>
+      <button type="button" class="btn btn-outline" id="btnUpload" disabled>Enviar Foto</button>
+      <input type="file" id="fileInput" accept="image/*" class="hidden" disabled>
       {% csrf_token %}
     </div>
 
@@ -51,6 +62,7 @@ document.addEventListener('DOMContentLoaded', function() {
   const btnScan = document.getElementById('btnScan');
   const btnUpload = document.getElementById('btnUpload');
   const fileInput = document.getElementById('fileInput');
+  const eventoBusca = document.getElementById('eventoBusca');
   const scanStatus = document.getElementById('scanStatus');
   const statusText = document.getElementById('statusText');
   const resultadoScan = document.getElementById('resultadoScan');
@@ -60,19 +72,30 @@ document.addEventListener('DOMContentLoaded', function() {
   const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
   let cameraPronta = false;
 
+  function atualizarControles() {
+    const eventoSelecionado = eventoBusca && eventoBusca.value;
+    btnScan.disabled = !cameraPronta || !eventoSelecionado;
+    btnUpload.disabled = !eventoSelecionado;
+    fileInput.disabled = !eventoSelecionado;
+  }
+
   async function initCamera() {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } }
       });
       video.srcObject = stream;
-      video.addEventListener('loadedmetadata', function() { cameraPronta = true; }, { once: true });
+      video.addEventListener('loadedmetadata', function() {
+        cameraPronta = true;
+        atualizarControles();
+      }, { once: true });
     } catch (e) {
       console.warn('Câmera não disponível:', e);
       btnScan.disabled = true;
       btnScan.textContent = 'Câmera indisponível';
     }
   }
+  if (eventoBusca) eventoBusca.addEventListener('change', atualizarControles);
   initCamera();
 
   function mostrarCarregando(texto) {
@@ -85,8 +108,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
   function mostrarResultado(total, texto, url) {
     scanStatus.style.display = 'none';
-    btnScan.disabled = !cameraPronta;
-    btnUpload.disabled = false;
+    atualizarControles();
     badgeTotal.textContent = total === 1 ? '1 foto encontrada' : total + ' fotos encontradas';
     resultadoTexto.textContent = texto;
     if (url) {
@@ -101,6 +123,7 @@ document.addEventListener('DOMContentLoaded', function() {
   async function buscar(blob, nomeArquivo) {
     const dados = new FormData();
     dados.append('foto', blob, nomeArquivo);
+    dados.append('evento', eventoBusca.value);
     try {
       const resp = await fetch('{% url "buscar_rosto" %}', {
         method: 'POST',
@@ -121,7 +144,7 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   btnScan.addEventListener('click', function() {
-    if (!cameraPronta || !video.videoWidth) return;
+    if (!cameraPronta || !video.videoWidth || !eventoBusca.value) return;
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
     canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
@@ -131,7 +154,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
   btnUpload.addEventListener('click', function() { fileInput.click(); });
   fileInput.addEventListener('change', function() {
-    if (fileInput.files.length === 0) return;
+    if (!fileInput.files.length || !eventoBusca || !eventoBusca.value) return;
     mostrarCarregando('Procurando você nas fotos...');
     buscar(fileInput.files[0], fileInput.files[0].name);
     fileInput.value = '';

@@ -1,0 +1,73 @@
+{% extends "main/base.html" %}
+
+{% block title %}Eventos | Área do fotógrafo{% endblock %}
+{% block body_class %}photographer-page{% endblock %}
+
+{% block content %}
+<section class="photographer-shell">
+  <div class="photographer-heading">
+    <div>
+      <span class="photographer-eyebrow">PAINEL DO FOTÓGRAFO</span>
+      <h1>Seus eventos</h1>
+      <p>Gerencie seus eventos e o valor cobrado por foto.</p>
+    </div>
+    <a class="photographer-button" href="{% url 'evento_criar' %}">Cadastrar evento</a>
+  </div>
+
+  {% if messages %}
+    <div class="photographer-messages" role="status">
+      {% for message in messages %}<p>{{ message }}</p>{% endfor %}
+    </div>
+  {% endif %}
+
+  <div class="photographer-card legacy-photo-notice">
+    <p>
+      <strong>{{ fotos_na_raiz|length }} foto(s) na raiz de fotos_evento.</strong>
+      Essas imagens entram nas buscas, mas ainda não estão vinculadas a um evento.
+      Abra a galeria de um evento para vinculá-las.
+      <a href="{% url 'configuracoes_pagamento' %}">Configurar Mercado Pago</a>
+    </p>
+  </div>
+
+  <div class="event-list">
+    {% for evento in eventos %}
+      <article class="event-card">
+        <div class="event-card-heading">
+          <div>
+            <h2>{{ evento.nome }}</h2>
+            <p>{{ evento.data|date:"d/m/Y" }}{% if evento.local %} · {{ evento.local }}{% endif %}</p>
+          </div>
+          <span class="event-status {% if evento.ativo %}is-active{% else %}is-inactive{% endif %}">
+            {% if evento.ativo %}Ativo{% else %}Inativo{% endif %}
+          </span>
+        </div>
+        <div class="event-card-details">
+          <p><span>Preço por foto</span><strong>R$ {{ evento.preco_unitario|floatformat:2 }}</strong></p>
+          <p><span>Fotos vinculadas</span><strong>{{ evento.fotos_evento.count }}</strong></p>
+          <p><span>Sessões de busca</span><strong>{{ evento.sessoes.count }}</strong></p>
+        </div>
+        <a class="event-photos-link" href="{% url 'evento_fotos' evento.pk %}">
+          Gerenciar fotos <span aria-hidden="true">→</span>
+        </a>
+        {% if evento.ativo %}
+          <form method="post" action="{% url 'evento_desativar' evento.pk %}">
+            {% csrf_token %}
+            <button class="event-activate-button" type="submit">Desativar para buscas</button>
+          </form>
+        {% else %}
+          <form method="post" action="{% url 'evento_ativar' evento.pk %}">
+            {% csrf_token %}
+            <button class="event-activate-button" type="submit">Disponibilizar para busca</button>
+          </form>
+        {% endif %}
+      </article>
+    {% empty %}
+      <div class="photographer-card empty-events">
+        <h2>Nenhum evento cadastrado</h2>
+        <p>Cadastre seu primeiro evento para começar a organizar suas fotos.</p>
+        <a class="photographer-button" href="{% url 'evento_criar' %}">Cadastrar primeiro evento</a>
+      </div>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

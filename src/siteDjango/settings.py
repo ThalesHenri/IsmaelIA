@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
 from pathlib import Path
+import os
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -26,6 +27,10 @@ SECRET_KEY = 'django-insecure-@#+o=!q5%88v01had309pl8qcw&x(=ff5q654_dph^%y)rh7qm
 DEBUG = True
 
 ALLOWED_HOSTS = ["*"]
+
+# O proxy HTTPS deve sobrescrever X-Forwarded-Proto com o protocolo original.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+CHECKOUT_PUBLIC_BASE_URL = os.environ.get("CHECKOUT_PUBLIC_BASE_URL", "").strip()
 
 
 # Application definition
@@ -62,6 +67,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'main.context_processors.colaboradores',
             ],
         },
     },
@@ -132,7 +138,7 @@ MEDIA_URL = 'media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
 # Reconhecimento facial (OpenCV)
-# Coloque as fotos do evento nesta pasta (subpastas também são lidas).
+# O painel salva fotos por evento aqui; imagens na raiz também são lidas.
 FOTOS_EVENTO_DIR = BASE_DIR / 'fotos_evento'
 # Modelos .onnx baixados com: python manage.py baixar_modelos_face
 FACE_MODELS_DIR = BASE_DIR / 'modelos_face'

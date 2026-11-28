@@ -1,0 +1,46 @@
+{% extends "main/base.html" %}
+
+{% block title %}Colaboradores | Área do fotógrafo{% endblock %}
+{% block body_class %}photographer-page{% endblock %}
+
+{% block content %}
+<section class="photographer-shell">
+  <div class="photographer-heading">
+    <div>
+      <span class="photographer-eyebrow">PAINEL DO FOTÓGRAFO</span>
+      <h1>Colaboradores</h1>
+      <p>Gerencie as marcas exibidas no banner do site.</p>
+    </div>
+    <a class="photographer-button" href="{% url 'colaborador_criar' %}">Cadastrar colaborador</a>
+  </div>
+
+  {% if messages %}
+    <div class="photographer-messages" role="status">
+      {% for message in messages %}<p>{{ message }}</p>{% endfor %}
+    </div>
+  {% endif %}
+
+  <div class="collaborator-admin-list">
+    {% for colaborador in colaboradores %}
+      <article class="photographer-card collaborator-admin-card">
+        <img src="{{ colaborador.logo.url }}" alt="Logo de {{ colaborador.nome }}">
+        <div>
+          <h2>{{ colaborador.nome }}</h2>
+          <p><a href="{{ colaborador.instagram_url }}" target="_blank" rel="noopener noreferrer">Instagram</a></p>
+          <p><a href="{{ colaborador.whatsapp_url }}" target="_blank" rel="noopener noreferrer">WhatsApp</a></p>
+        </div>
+        <div class="collaborator-admin-actions">
+          <a class="photographer-button button-secondary" href="{% url 'colaborador_editar' colaborador.pk %}">Editar</a>
+          <a class="photographer-button button-secondary" href="{% url 'colaborador_excluir' colaborador.pk %}">Remover</a>
+        </div>
+      </article>
+    {% empty %}
+      <div class="photographer-card empty-events">
+        <h2>Nenhum colaborador cadastrado</h2>
+        <p>Cadastre colaboradores para exibir suas marcas no site.</p>
+        <a class="photographer-button" href="{% url 'colaborador_criar' %}">Cadastrar primeiro colaborador</a>
+      </div>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,25 @@
+{% extends "main/base.html" %}
+
+{% block title %}Acesso do fotógrafo | Ismael Pessoa{% endblock %}
+{% block body_class %}photographer-page{% endblock %}
+
+{% block content %}
+<section class="photographer-shell photographer-login">
+  <div class="photographer-card login-card">
+    <span class="photographer-eyebrow">ÁREA RESTRITA</span>
+    <h1>Acesso do fotógrafo</h1>
+    <p>Entre para cadastrar e gerenciar seus eventos.</p>
+    {% if erro %}
+      <p class="form-error" role="alert">{{ erro }}</p>
+    {% endif %}
+    <form method="post" class="photographer-form">
+      {% csrf_token %}
+      <label for="username">Usuário</label>
+      <input id="username" name="username" type="text" autocomplete="username" required>
+      <label for="password">Senha</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required>
+      <button class="photographer-button" type="submit">Entrar no painel</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

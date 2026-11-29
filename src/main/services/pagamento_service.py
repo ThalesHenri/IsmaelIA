@@ -1,6 +1,7 @@
 import ipaddress
 import logging
 from decimal import Decimal
+from typing import Optional
 from urllib.parse import urlsplit
 
 try:
@@ -109,9 +110,9 @@ class PagamentoService:
         descricao: str,
         email_cliente: str,
         codigo_sessao: str,
-        success_url: str | None = None,
-        failure_url: str | None = None,
-        pending_url: str | None = None,
+        success_url: Optional[str] = None,
+        failure_url: Optional[str] = None,
+        pending_url: Optional[str] = None,
     ) -> dict:
         if valor <= 0:
             raise PagamentoError("O valor do pagamento deve ser maior que zero.")

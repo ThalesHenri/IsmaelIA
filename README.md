@@ -1,6 +1,6 @@
 # FotoComigo — Site do Fotógrafo
 
-Site responsivo construído com **Django 5.2** para um fotógrafo profissional.
+Site responsivo construído com **Django 4.2 LTS** e compatível com **Python 3.9** para um fotógrafo profissional.
 O site visa apresentar os pacotes de serviço, publicar fotografias de eventos
 com descrições e permitir que visitantes solicitem orçamentos.
 

@@ -1,6 +1,6 @@
 ## Passenger.py
 {
-    #!/home1/thale132/rksistema/.venv/bin/python
+    #!/home4/isma3460/IsmaelIA/.venv/bin/python
     import os
     import sys
 

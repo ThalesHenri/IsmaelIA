@@ -3,34 +3,50 @@
 venv/
 ENV/
 env/
+*.egg-info/
+.eggs/
+build/
+dist/
 
-# Dependências de outras plataformas (caso use Node/PHP também)
+# Dependências e pacotes
 /node_modules
 /vendor
+*.zip
+.zip/
 
-# Arquivos de Cache do Python
+# Arquivos de Cache do Python e testes
 __pycache__/
 *.py[cod]
 *$py.class
+.pytest_cache/
+.coverage
+htmlcov/
 
-# Arquivos de Ambiente e Configuração Sensíveis (Senhas, APIs, Banco de Dados)
+# Arquivos de Ambiente e Configuração Sensíveis
 .env
-.zip/
-.env.local
-.env.*.local
+.env.*
+!.env.example
 
-# Bancos de dados locais (SQLite e dumps)
+# Bancos de dados locais e dumps
 *.db
 *.sqlite
 *.sqlite3
 *.sql
 /dump.sql
 
-# Logs e arquivos de depuração
+# Arquivos estáticos coletados e mídia
+src/staticfiles/
+src/media/
+media/
+
+# Logs e arquivos temporários
 *.log
 logs/
+*.tmp
+*.bak
+*.swp
 
-# Arquivos de IDE e Editores (VS Code, PyCharm, etc.)
+# Arquivos de IDE e Editores
 .vscode/
 .idea/
 *.sublime-workspace
@@ -39,10 +55,10 @@ logs/
 # Arquivos do Sistema Operacional
 .DS_Store
 Thumbs.db
+
 # Reconhecimento facial: modelos baixados, cache e fotos dos clientes
 src/modelos_face/*.onnx
 src/modelos_face/*.pkl
 src/modelos_face/*.tmp
 src/fotos_evento/*
 !src/fotos_evento/LEIA-ME.txt
-src/media/

@@ -13,6 +13,9 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 from pathlib import Path
 import os
 
+# Evita que o OpenBLAS exceda a cota de processos em hospedagens compartilhadas.
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 

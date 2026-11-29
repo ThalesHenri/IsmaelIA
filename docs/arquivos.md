@@ -1,14 +1,15 @@
 ## Passenger.py
 {
+
     #!/home4/isma3460/IsmaelIA/.venv/bin/python
     import os
     import sys
 
-    PROJECT_ROOT = '/home1/thale132/rksistema/'
+    PROJECT_ROOT = '/home4/isma3460/IsmaelIA/src'
     sys.path.insert(0, PROJECT_ROOT)
-    sys.path.insert(1, os.path.join(PROJECT_ROOT, 'restApi'))
+    sys.path.insert(1, os.path.join(PROJECT_ROOT, 'siteDjango'))
 
-    os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'restApi.settings')
+    os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'siteDjango.settings')
 
     from django.core.wsgi import get_wsgi_application
     from wsgiref.handlers import CGIHandler
@@ -22,6 +23,7 @@
 
     if __name__ == '__main__':
         CGIHandler().run(application)
+
 
 
 }

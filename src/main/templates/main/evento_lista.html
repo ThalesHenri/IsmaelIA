@@ -46,9 +46,20 @@
           <p><span>Fotos vinculadas</span><strong>{{ evento.fotos_evento.count }}</strong></p>
           <p><span>Sessões de busca</span><strong>{{ evento.sessoes.count }}</strong></p>
         </div>
-        <a class="event-photos-link" href="{% url 'evento_fotos' evento.pk %}">
-          Gerenciar fotos <span aria-hidden="true">→</span>
-        </a>
+        <div class="event-links">
+          <a class="event-photos-link" href="{% url 'evento_fotos' evento.pk %}">
+            Gerenciar fotos <span aria-hidden="true">→</span>
+          </a>
+          {% if evento.publicado_na_home %}
+            <a class="event-publish-link is-published" href="{% url 'evento_publicar' evento.pk %}">
+              ✓ Na tela inicial · editar
+            </a>
+          {% else %}
+            <a class="event-publish-link" href="{% url 'evento_publicar' evento.pk %}">
+              Publicar na tela inicial
+            </a>
+          {% endif %}
+        </div>
         <div class="event-card-actions">
           {% if evento.ativo %}
             <form method="post" action="{% url 'evento_desativar' evento.pk %}">

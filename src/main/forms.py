@@ -178,3 +178,26 @@ class FotoEventoUploadForm(forms.Form):
                     f'"{foto.name}" excede o limite de 20 MB por foto.'
                 )
         return fotos
+
+
+class PublicarEventoForm(forms.Form):
+    """Cria/atualiza a postagem pública (tela inicial) a partir de um evento."""
+
+    titulo = forms.CharField(label="Título", max_length=200)
+    descricao = forms.CharField(label="Descrição", widget=forms.Textarea(attrs={"rows": 4}))
+    categoria = forms.CharField(label="Categoria", max_length=100, required=False)
+    capa_foto = forms.IntegerField(required=False, widget=forms.HiddenInput)
+    capa_upload = forms.ImageField(label="Ou envie outra foto de capa", required=False)
+
+    def __init__(self, *args, evento=None, **kwargs):
+        self.evento = evento
+        super().__init__(*args, **kwargs)
+
+    def clean_capa_foto(self):
+        pk = self.cleaned_data.get("capa_foto")
+        if not pk:
+            return None
+        foto = self.evento.fotos_evento.filter(pk=pk).first() if self.evento else None
+        if foto is None:
+            raise forms.ValidationError("Escolha uma foto deste evento.")
+        return foto

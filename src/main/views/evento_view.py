@@ -8,21 +8,24 @@ from django.contrib.auth.decorators import user_passes_test
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.core.files import File
+from django.core.files.base import ContentFile
 from django.http import Http404, HttpResponse, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
-from PIL import Image
+from PIL import Image, ImageOps
 
 from main.forms import (
     ConfiguracoesPagamentoForm,
     ColaboradorForm,
     EventoDigitalizacaoForm,
     FotoEventoUploadForm,
+    PublicarEventoForm,
     VincularFotoRaizForm,
 )
 from main.models.configuracoes_pagamento_model import ConfiguracoesPagamento
 from main.models.colaborador_model import Colaborador
 from main.models.digitalizacao_model import EventoDigitalizacao, FotoEvento
+from main.models.postagem_model import Postagem
 from main.services import reconhecimento_facial_service as facial
 
 
@@ -51,7 +54,14 @@ def fotografo_login(request):
 @user_passes_test(lambda user: user.is_staff, login_url="fotografo_login")
 def evento_lista(request):
     """Exibe os eventos e seus preços no painel do fotógrafo."""
-    eventos = EventoDigitalizacao.objects.all().prefetch_related("fotos_evento", "sessoes")
+    eventos = list(
+        EventoDigitalizacao.objects.all().prefetch_related("fotos_evento", "sessoes")
+    )
+    publicados = set(
+        Postagem.objects.filter(slug__in=[e.slug for e in eventos]).values_list("slug", flat=True)
+    )
+    for evento in eventos:
+        evento.publicado_na_home = evento.slug in publicados
     return render(
         request,
         "main/evento_lista.html",
@@ -97,6 +107,92 @@ def evento_desativar(request, pk):
     evento.save(update_fields=["ativo"])
     messages.success(request, f'Evento "{evento.nome}" removido das buscas disponíveis.')
     return redirect("evento_lista")
+
+
+LADO_MAXIMO_CAPA = 1920
+
+
+def _gerar_capa(arquivo, nome_base):
+    """Reduz a imagem para um JPEG de capa (sem alterar o original)."""
+    with Image.open(arquivo) as img:
+        img = ImageOps.exif_transpose(img).convert("RGB")
+        img.thumbnail((LADO_MAXIMO_CAPA, LADO_MAXIMO_CAPA))
+        saida = BytesIO()
+        img.save(saida, format="JPEG", quality=85, optimize=True)
+    return ContentFile(saida.getvalue(), name=f"{nome_base}-capa.jpg")
+
+
+@user_passes_test(lambda user: user.is_staff, login_url="fotografo_login")
+def evento_publicar(request, pk):
+    """Cria ou atualiza a postagem do evento exibida na tela inicial."""
+    evento = get_object_or_404(EventoDigitalizacao, pk=pk)
+    # A postagem do evento é identificada pelo mesmo slug do evento.
+    postagem = Postagem.objects.filter(slug=evento.slug).first()
+    fotos = evento.fotos_evento.order_by("-criado_em")[:60]
+
+    if request.method == "POST" and request.POST.get("acao") == "remover":
+        if postagem:
+            foto = postagem.foto
+            postagem.delete()
+            if foto:
+                foto.delete(save=False)
+            messages.success(request, f'"{evento.nome}" foi retirado da tela inicial.')
+        return redirect("evento_lista")
+
+    if request.method == "POST":
+        form = PublicarEventoForm(request.POST, request.FILES, evento=evento)
+        if form.is_valid():
+            dados = form.cleaned_data
+            nova = postagem is None
+            if nova:
+                postagem = Postagem(slug=evento.slug)
+            postagem.titulo = dados["titulo"]
+            postagem.descricao = dados["descricao"]
+            postagem.categoria = dados["categoria"] or None
+            postagem.data_evento = evento.data
+
+            capa = None
+            if dados.get("capa_upload"):
+                capa = _gerar_capa(dados["capa_upload"], evento.slug)
+            elif dados.get("capa_foto"):
+                with dados["capa_foto"].imagem.open("rb") as original:
+                    capa = _gerar_capa(original, evento.slug)
+            if capa is not None:
+                antiga = postagem.foto if postagem.foto else None
+                postagem.foto.save(capa.name, capa, save=False)
+                if antiga and antiga.name != postagem.foto.name:
+                    antiga.storage.delete(antiga.name)
+            postagem.save()
+            messages.success(
+                request,
+                f'"{evento.nome}" {"publicado" if nova else "atualizado"} na tela inicial.',
+            )
+            return redirect("evento_lista")
+    elif request.method == "GET":
+        if postagem:
+            inicial = {
+                "titulo": postagem.titulo,
+                "descricao": postagem.descricao,
+                "categoria": postagem.categoria or "",
+            }
+        else:
+            local = f" em {evento.local}" if evento.local else ""
+            inicial = {
+                "titulo": evento.nome,
+                "descricao": (
+                    f"Fotos do evento {evento.nome}{local}. "
+                    "Encontre as suas com o reconhecimento facial."
+                ),
+            }
+        form = PublicarEventoForm(initial=inicial, evento=evento)
+    else:
+        return HttpResponseNotAllowed(["GET", "POST"])
+
+    return render(
+        request,
+        "main/evento_publicar.html",
+        {"evento": evento, "postagem": postagem, "fotos": fotos, "form": form},
+    )
 
 
 @user_passes_test(lambda user: user.is_staff, login_url="fotografo_login")

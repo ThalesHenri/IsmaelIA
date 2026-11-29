@@ -1,0 +1,89 @@
+{% extends "main/base.html" %}
+
+{% block title %}Publicar evento | Área do fotógrafo{% endblock %}
+{% block body_class %}photographer-page{% endblock %}
+
+{% block content %}
+<section class="photographer-shell">
+  <a class="back-link" href="{% url 'evento_lista' %}">← Voltar aos eventos</a>
+
+  <div class="photographer-card event-form-card publish-card">
+    <span class="photographer-eyebrow">TELA INICIAL</span>
+    <h1>{% if postagem %}Editar publicação{% else %}Publicar evento{% endif %}</h1>
+    <p>
+      O evento <strong>{{ evento.nome }}</strong> ({{ evento.data|date:"d/m/Y" }}) vai aparecer em
+      "Nossos eventos" na tela inicial e na página Eventos.
+    </p>
+
+    {% if form.non_field_errors %}<p class="form-error" role="alert">{{ form.non_field_errors|join:" " }}</p>{% endif %}
+
+    <form method="post" enctype="multipart/form-data" class="photographer-form">
+      {% csrf_token %}
+
+      <div class="form-field{% if form.titulo.errors %} has-error{% endif %}">
+        <label for="{{ form.titulo.id_for_label }}">Título</label>
+        {{ form.titulo }}
+        {% for erro in form.titulo.errors %}<small class="field-error">{{ erro }}</small>{% endfor %}
+      </div>
+
+      <div class="form-field{% if form.descricao.errors %} has-error{% endif %}">
+        <label for="{{ form.descricao.id_for_label }}">Descrição</label>
+        {{ form.descricao }}
+        {% for erro in form.descricao.errors %}<small class="field-error">{{ erro }}</small>{% endfor %}
+      </div>
+
+      <div class="form-field">
+        <label for="{{ form.categoria.id_for_label }}">Categoria (opcional)</label>
+        {{ form.categoria }}
+      </div>
+
+      <fieldset class="cover-picker">
+        <legend>Foto de capa</legend>
+        <p class="cover-warning">
+          A capa fica <strong>pública</strong> no site, sem marca d'água. Escolha uma foto que você
+          não se importe em mostrar de graça.
+        </p>
+        {% for erro in form.capa_foto.errors %}<small class="field-error">{{ erro }}</small>{% endfor %}
+
+        <div class="cover-grid">
+          <label class="cover-option cover-option-none">
+            <input type="radio" name="capa_foto" value="" checked>
+            <span>{% if postagem.foto %}Manter capa atual{% else %}Sem capa (imagem padrão){% endif %}</span>
+          </label>
+          {% for foto in fotos %}
+            <label class="cover-option">
+              <input type="radio" name="capa_foto" value="{{ foto.pk }}">
+              <img src="{% url 'fotografo_foto_preview' foto.pk %}" alt="{{ foto.legenda|default:'Foto do evento' }}" loading="lazy">
+            </label>
+          {% empty %}
+            <p class="cover-empty">Este evento ainda não tem fotos. Envie uma capa abaixo ou publique sem capa.</p>
+          {% endfor %}
+        </div>
+
+        <div class="form-field">
+          <label for="{{ form.capa_upload.id_for_label }}">Ou envie outra foto de capa</label>
+          {{ form.capa_upload }}
+          {% for erro in form.capa_upload.errors %}<small class="field-error">{{ erro }}</small>{% endfor %}
+          <small>Se enviar uma foto aqui, ela tem prioridade sobre a escolhida acima.</small>
+        </div>
+      </fieldset>
+
+      <div class="form-actions">
+        <a class="photographer-button button-secondary" href="{% url 'evento_lista' %}">Cancelar</a>
+        <button class="photographer-button" type="submit">
+          {% if postagem %}Salvar alterações{% else %}Publicar na tela inicial{% endif %}
+        </button>
+      </div>
+    </form>
+
+    {% if postagem %}
+      <form method="post" class="publish-remove">
+        {% csrf_token %}
+        <input type="hidden" name="acao" value="remover">
+        <a class="event-photos-link" href="{% url 'postagem_detalhe' postagem.slug %}" target="_blank">Ver publicação <span aria-hidden="true">↗</span></a>
+        <button type="submit" class="event-delete-link as-button">Retirar da tela inicial</button>
+      </form>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

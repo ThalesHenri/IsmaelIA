@@ -19,6 +19,7 @@ from main.models.digitalizacao_model import (
 )
 from main.models.configuracoes_pagamento_model import ConfiguracoesPagamento
 from main.models.colaborador_model import Colaborador
+from main.models.postagem_model import Postagem
 from main.views.digitalizacao_view import calcular_valor
 from main.services.pagamento_service import PagamentoError, PagamentoService
 
@@ -1255,6 +1256,121 @@ class EventoExclusaoTests(TestCase):
         response = self.client.post(reverse("evento_excluir", args=[self.evento.pk]))
         self.assertEqual(response.status_code, 302)
         self.assertTrue(EventoDigitalizacao.objects.filter(pk=self.evento.pk).exists())
+
+
+class PublicarEventoTests(TestCase):
+    def setUp(self):
+        self.photographer = get_user_model().objects.create_user(
+            username="fotografo-publicar",
+            password="senha-segura-123",
+            is_staff=True,
+        )
+        self.evento = EventoDigitalizacao.objects.create(
+            nome="Festa de Formatura",
+            data="2026-12-05",
+            local="João Pessoa",
+            ativo=True,
+        )
+        self.client.force_login(self.photographer)
+        self.media = tempfile.TemporaryDirectory()
+        self.addCleanup(self.media.cleanup)
+        self.fotos_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.fotos_dir.cleanup)
+        override = override_settings(MEDIA_ROOT=self.media.name, FOTOS_EVENTO_DIR=self.fotos_dir.name)
+        override.enable()
+        self.addCleanup(override.disable)
+        storage = FotoEvento._meta.get_field("imagem").storage
+        storage.__dict__.pop("location", None)
+        patcher = patch.object(storage, "base_location", self.fotos_dir.name)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(lambda: storage.__dict__.pop("location", None))
+
+    def _imagem_jpeg(self, nome, tamanho=(40, 30)):
+        arquivo = BytesIO()
+        Image.new("RGB", tamanho, color="gold").save(arquivo, format="JPEG")
+        return SimpleUploadedFile(nome, arquivo.getvalue(), content_type="image/jpeg")
+
+    def test_painel_mostra_botao_publicar(self):
+        response = self.client.get(reverse("evento_lista"))
+        self.assertContains(response, "Publicar na tela inicial")
+        self.assertContains(response, reverse("evento_publicar", args=[self.evento.pk]))
+
+    def test_publica_com_foto_do_evento_e_aparece_na_home(self):
+        foto = FotoEvento.objects.create(evento=self.evento, imagem=self._imagem_jpeg("a.jpg"))
+        pagina = self.client.get(reverse("evento_publicar", args=[self.evento.pk]))
+        self.assertContains(pagina, "Festa de Formatura")
+        self.assertContains(pagina, reverse("fotografo_foto_preview", args=[foto.pk]))
+
+        response = self.client.post(
+            reverse("evento_publicar", args=[self.evento.pk]),
+            {
+                "titulo": "Formatura 2026",
+                "descricao": "Uma noite inesquecível.",
+                "categoria": "Formatura",
+                "capa_foto": str(foto.pk),
+            },
+        )
+        self.assertRedirects(response, reverse("evento_lista"))
+        postagem = Postagem.objects.get(slug=self.evento.slug)
+        self.assertEqual(postagem.titulo, "Formatura 2026")
+        self.assertEqual(str(postagem.data_evento), "2026-12-05")
+        self.assertTrue(postagem.foto.name.startswith("postagens/"))
+        self.assertTrue(Path(postagem.foto.path).is_file())
+        # o original protegido continua intacto e fora do MEDIA_ROOT
+        self.assertTrue(Path(foto.imagem.path).is_file())
+
+        home = self.client.get(reverse("home"))
+        self.assertContains(home, "Formatura 2026")
+        painel = self.client.get(reverse("evento_lista"))
+        self.assertContains(painel, "Na tela inicial")
+
+    def test_editar_mantem_capa_e_nao_duplica(self):
+        self.client.post(
+            reverse("evento_publicar", args=[self.evento.pk]),
+            {"titulo": "A", "descricao": "x", "capa_upload": self._imagem_jpeg("capa.jpg")},
+        )
+        capa = Postagem.objects.get(slug=self.evento.slug).foto.name
+        self.client.post(
+            reverse("evento_publicar", args=[self.evento.pk]),
+            {"titulo": "B", "descricao": "y", "capa_foto": ""},
+        )
+        self.assertEqual(Postagem.objects.filter(slug=self.evento.slug).count(), 1)
+        postagem = Postagem.objects.get(slug=self.evento.slug)
+        self.assertEqual(postagem.titulo, "B")
+        self.assertEqual(postagem.foto.name, capa)
+
+    def test_foto_de_outro_evento_e_recusada(self):
+        outro = EventoDigitalizacao.objects.create(nome="Outro", data="2026-12-06")
+        foto = FotoEvento.objects.create(evento=outro, imagem=self._imagem_jpeg("b.jpg"))
+        response = self.client.post(
+            reverse("evento_publicar", args=[self.evento.pk]),
+            {"titulo": "A", "descricao": "x", "capa_foto": str(foto.pk)},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Postagem.objects.filter(slug=self.evento.slug).exists())
+
+    def test_retirar_da_tela_inicial(self):
+        self.client.post(
+            reverse("evento_publicar", args=[self.evento.pk]),
+            {"titulo": "A", "descricao": "x", "capa_upload": self._imagem_jpeg("capa.jpg")},
+        )
+        caminho = Path(Postagem.objects.get(slug=self.evento.slug).foto.path)
+        response = self.client.post(
+            reverse("evento_publicar", args=[self.evento.pk]), {"acao": "remover"}
+        )
+        self.assertRedirects(response, reverse("evento_lista"))
+        self.assertFalse(Postagem.objects.filter(slug=self.evento.slug).exists())
+        self.assertFalse(caminho.exists())
+
+    def test_publicar_exige_fotografo(self):
+        self.client.logout()
+        response = self.client.post(
+            reverse("evento_publicar", args=[self.evento.pk]),
+            {"titulo": "A", "descricao": "x"},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(Postagem.objects.exists())
 
 
 class RootPhotoManagementTests(TestCase):

@@ -100,6 +100,52 @@ def evento_desativar(request, pk):
 
 
 @user_passes_test(lambda user: user.is_staff, login_url="fotografo_login")
+def evento_excluir(request, pk):
+    """Exclui o evento, suas fotos (arquivos e registros) e as sessões de busca."""
+    evento = get_object_or_404(EventoDigitalizacao, pk=pk)
+    if request.method == "POST":
+        nome = evento.nome
+        pasta_evento = facial.pasta_fotos() / evento.slug
+        arquivos = [
+            (foto.imagem.storage, foto.imagem.name)
+            for foto in evento.fotos_evento.all()
+            if foto.imagem
+        ]
+
+        def remover_arquivos():
+            for storage, nome_arquivo in arquivos:
+                try:
+                    storage.delete(nome_arquivo)
+                except OSError:
+                    pass
+            try:
+                pasta_evento.rmdir()  # só remove se ficou vazia
+            except OSError:
+                pass
+
+        with transaction.atomic():
+            evento.delete()
+            transaction.on_commit(remover_arquivos)
+        messages.success(
+            request,
+            f'Evento "{nome}" excluído, com {len(arquivos)} foto(s) e suas sessões de busca.',
+        )
+        return redirect("evento_lista")
+    if request.method != "GET":
+        return HttpResponseNotAllowed(["GET", "POST"])
+    return render(
+        request,
+        "main/evento_excluir.html",
+        {
+            "evento": evento,
+            "total_fotos": evento.fotos_evento.count(),
+            "total_sessoes": evento.sessoes.count(),
+            "sessoes_pagas": evento.sessoes.filter(pago=True).count(),
+        },
+    )
+
+
+@user_passes_test(lambda user: user.is_staff, login_url="fotografo_login")
 def evento_fotos(request, pk):
     """Lista e recebe fotos em lote, vinculando-as ao evento selecionado."""
     evento = get_object_or_404(EventoDigitalizacao, pk=pk)

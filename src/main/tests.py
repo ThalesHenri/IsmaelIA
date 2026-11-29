@@ -358,8 +358,8 @@ class PageLayoutTests(TestCase):
                 response = self.client.get(url)
                 self.assertEqual(response.status_code, 200)
                 self.assertIn(f'<body class="{body_class}">', response.content.decode())
-                self.assertContains(response, "css/style.css?v=8")
-                self.assertContains(response, "js/app.js?v=6")
+                self.assertContains(response, "css/style.css?v=20")
+                self.assertContains(response, "js/app.js?v=20")
 
 
 class PhotoUploadTests(TestCase):
@@ -1185,6 +1185,76 @@ class CheckoutProFlowTests(TestCase):
             "pagamento anterior ainda em processamento",
             status_code=200,
         )
+
+
+class EventoExclusaoTests(TestCase):
+    def setUp(self):
+        self.photographer = get_user_model().objects.create_user(
+            username="fotografo-exclusao",
+            password="senha-segura-123",
+            is_staff=True,
+        )
+        self.evento = EventoDigitalizacao.objects.create(
+            nome="Evento para excluir",
+            data="2026-12-20",
+            ativo=True,
+        )
+        self.outro = EventoDigitalizacao.objects.create(
+            nome="Evento que fica",
+            data="2026-12-21",
+            ativo=True,
+        )
+        self.client.force_login(self.photographer)
+
+    def _imagem_jpeg(self, nome):
+        arquivo = BytesIO()
+        Image.new("RGB", (20, 20), color="gold").save(arquivo, format="JPEG")
+        return SimpleUploadedFile(nome, arquivo.getvalue(), content_type="image/jpeg")
+
+    def test_confirmacao_mostra_resumo_e_alerta_de_sessoes_pagas(self):
+        SessaoDigitalizacao.objects.create(evento=self.evento, pago=True)
+        response = self.client.get(reverse("evento_excluir", args=[self.evento.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Evento para excluir")
+        self.assertContains(response, "já pagaram")
+        self.assertTrue(EventoDigitalizacao.objects.filter(pk=self.evento.pk).exists())
+
+    def test_excluir_remove_evento_fotos_arquivos_e_sessoes(self):
+        storage = FotoEvento._meta.get_field("imagem").storage
+        storage.__dict__.pop("location", None)
+        with tempfile.TemporaryDirectory() as pasta_temporaria:
+            with override_settings(FOTOS_EVENTO_DIR=pasta_temporaria), patch.object(
+                storage, "base_location", pasta_temporaria
+            ):
+                foto = FotoEvento.objects.create(
+                    evento=self.evento, imagem=self._imagem_jpeg("a.jpg")
+                )
+                foto_outro = FotoEvento.objects.create(
+                    evento=self.outro, imagem=self._imagem_jpeg("b.jpg")
+                )
+                caminho = Path(foto.imagem.path)
+                caminho_outro = Path(foto_outro.imagem.path)
+                SessaoDigitalizacao.objects.create(evento=self.evento)
+
+                with self.captureOnCommitCallbacks(execute=True):
+                    response = self.client.post(
+                        reverse("evento_excluir", args=[self.evento.pk])
+                    )
+
+                self.assertRedirects(response, reverse("evento_lista"))
+                self.assertFalse(EventoDigitalizacao.objects.filter(pk=self.evento.pk).exists())
+                self.assertFalse(FotoEvento.objects.filter(pk=foto.pk).exists())
+                self.assertFalse(SessaoDigitalizacao.objects.filter(evento_id=self.evento.pk).exists())
+                self.assertFalse(caminho.exists())
+                self.assertFalse(caminho.parent.exists())
+                self.assertTrue(caminho_outro.exists())
+            storage.__dict__.pop("location", None)
+
+    def test_excluir_exige_fotografo(self):
+        self.client.logout()
+        response = self.client.post(reverse("evento_excluir", args=[self.evento.pk]))
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(EventoDigitalizacao.objects.filter(pk=self.evento.pk).exists())
 
 
 class RootPhotoManagementTests(TestCase):

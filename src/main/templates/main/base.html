@@ -4,75 +4,67 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#000000">
+    <meta name="theme-color" content="#0a0a0a">
     <title>{% block title %}Ismael Pessoa — Fotografia{% endblock %}</title>
     <link rel="icon" href="{% static 'img/LogoIsmael.jpeg' %}" type="image/jpeg">
-    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=8">
-    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@200;300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20">
     {% block extra_css %}{% endblock %}
 </head>
 <body class="{% block body_class %}site-page{% endblock %}">
-    <header class="site-header">
+    <header class="site-header" id="siteHeader">
         <div class="container header-inner">
-            <a href="{% url 'home' %}" class="logo">
-                <img src="{% static 'img/LogoIsmael.jpeg' %}" alt="Ismael Pessoa — Fotógrafo Social">
+            <a href="{% url 'home' %}" class="logo" aria-label="Ismael Pessoa Fotografia — início">
+                <img src="{% static 'img/LogoIsmael.png' %}" alt="Ismael Pessoa Fotografia">
             </a>
-            <nav class="site-nav" aria-label="Navegação principal">
-                <a href="{% url 'home' %}">Início</a>
-                <a href="{% url 'postagem_lista' %}">Portfólio</a>
+
+            <button class="menu-toggle" type="button" aria-controls="siteNav" aria-expanded="false" aria-label="Abrir menu">
+                <span></span><span></span><span></span>
+            </button>
+
+            <nav class="site-nav" id="siteNav" aria-label="Navegação principal">
+                <a href="{% url 'postagem_lista' %}">Eventos</a>
                 <a href="{% url 'pacote_lista' %}">Pacotes</a>
-                <a href="{% url 'scan' %}">Encontre suas fotos</a>
-                <a href="{% url 'orcamento' %}">Orçamento</a>
+                <a href="{% url 'home' %}#como-funciona">Como funciona</a>
+                <a href="{% url 'orcamento' %}">Contato</a>
                 {% if request.user.is_staff %}
                     <a class="nav-photographer" href="{% url 'evento_lista' %}">Painel</a>
                     <a class="nav-photographer" href="{% url 'configuracoes_pagamento' %}">Pagamento</a>
                     <a class="nav-photographer" href="{% url 'colaborador_lista' %}">Colaboradores</a>
                     <form method="post" action="{% url 'fotografo_logout' %}">
                         {% csrf_token %}
-                        <button type="submit">Sair</button>
+                        <button type="submit" class="nav-photographer">Sair</button>
                     </form>
                 {% else %}
                     <a class="nav-photographer" href="{% url 'fotografo_login' %}">Fotógrafo</a>
                 {% endif %}
+                <a class="nav-cta" href="{% url 'scan' %}">Encontre suas fotos</a>
             </nav>
+
+            {% include "main/_redes_sociais.html" %}
         </div>
     </header>
-
-    {% if colaboradores %}
-    <section class="collaborators-banner" aria-labelledby="collaborators-title">
-        <div class="container">
-            <h2 id="collaborators-title">Nossos colaboradores</h2>
-            <div class="collaborators-list">
-                {% for colaborador in colaboradores %}
-                <article class="collaborator-card">
-                    <img src="{{ colaborador.logo.url }}" alt="Logo de {{ colaborador.nome }}" loading="lazy">
-                    <div class="collaborator-info">
-                        <h3>{{ colaborador.nome }}</h3>
-                        <div class="collaborator-links">
-                            <a href="{{ colaborador.instagram_url }}" target="_blank" rel="noopener noreferrer">Instagram</a>
-                            <a href="{{ colaborador.whatsapp_url }}" target="_blank" rel="noopener noreferrer">WhatsApp</a>
-                        </div>
-                    </div>
-                </article>
-                {% endfor %}
-            </div>
-        </div>
-    </section>
-    {% endif %}
 
     <main class="site-main">
         {% block content %}{% endblock %}
     </main>
 
+    {% block parceiros_rodape %}{% include "main/_parceiros.html" %}{% endblock %}
+
     <footer class="site-footer">
         <div class="container footer-inner">
-            <a class="footer-brand" href="{% url 'home' %}">ISMAEL PESSOA <span>FOTOGRAFIA SOCIAL</span></a>
-            <p class="footer-copy">&copy; 2026 Ismael Pessoa — Fotografia de Eventos.</p>
-            <p class="footer-note">Histórias reais, lembranças para sempre.</p>
+            <a class="footer-brand" href="{% url 'home' %}">
+                <img src="{% static 'img/LogoIsmael.png' %}" alt="Ismael Pessoa Fotografia">
+            </a>
+            <p class="footer-slogan">Mais que fotos.<br>Memórias para sempre.</p>
+            {% include "main/_redes_sociais.html" %}
         </div>
+        <p class="footer-copy">&copy; {% now "Y" %} Ismael Pessoa — Fotografia de Eventos</p>
     </footer>
 
-    <script src="{% static 'js/app.js' %}?v=6"></script>
+    <script src="{% static 'js/app.js' %}?v=20"></script>
     {% block extra_js %}{% endblock %}
 </body>
 </html>

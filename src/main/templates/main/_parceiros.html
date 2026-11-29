@@ -1,0 +1,18 @@
+{% if colaboradores %}
+<section class="parceiros collaborators-banner" aria-labelledby="parceiros-titulo">
+    <div class="container">
+        <h2 class="titulo-linha" id="parceiros-titulo"><span>Nossos parceiros</span></h2>
+        <div class="parceiros-lista">
+            {% for colaborador in colaboradores %}
+            <div class="parceiro">
+                <img src="{{ colaborador.logo.url }}" alt="{{ colaborador.nome }}" loading="lazy">
+                <span class="parceiro-contatos">
+                    <a href="{{ colaborador.instagram_url }}" target="_blank" rel="noopener noreferrer">Instagram</a>
+                    <a href="{{ colaborador.whatsapp_url }}" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+                </span>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</section>
+{% endif %}

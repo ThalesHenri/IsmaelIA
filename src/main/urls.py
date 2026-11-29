@@ -9,6 +9,7 @@ from main.views.evento_view import (
     evento_criar,
     evento_ativar,
     evento_desativar,
+    evento_excluir,
     evento_fotos,
     evento_lista,
     configuracoes_pagamento,
@@ -59,6 +60,7 @@ urlpatterns = [
     path("fotografo/eventos/novo/", evento_criar, name="evento_criar"),
     path("fotografo/eventos/<int:pk>/ativar/", evento_ativar, name="evento_ativar"),
     path("fotografo/eventos/<int:pk>/desativar/", evento_desativar, name="evento_desativar"),
+    path("fotografo/eventos/<int:pk>/excluir/", evento_excluir, name="evento_excluir"),
     path("fotografo/eventos/<int:pk>/fotos/", evento_fotos, name="evento_fotos"),
     path(
         "fotografo/fotos/<int:pk>/preview/",

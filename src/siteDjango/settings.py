@@ -71,6 +71,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'main.context_processors.colaboradores',
+                'main.context_processors.redes_sociais',
             ],
         },
     },
@@ -152,3 +153,8 @@ FACE_CACHE_FILE = BASE_DIR / 'modelos_face' / 'indice_rostos.pkl'
 FACE_MATCH_THRESHOLD = 0.363
 # Tamanho máximo da foto enviada pelo cliente (bytes).
 DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
+
+# Redes sociais exibidas no cabeçalho e no rodapé (deixe "" para esconder o ícone).
+SITE_INSTAGRAM_URL = ""
+SITE_FACEBOOK_URL = ""
+SITE_YOUTUBE_URL = ""

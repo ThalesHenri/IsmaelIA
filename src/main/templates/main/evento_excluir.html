@@ -1,0 +1,35 @@
+{% extends "main/base.html" %}
+
+{% block title %}Excluir evento | Área do fotógrafo{% endblock %}
+{% block body_class %}photographer-page{% endblock %}
+
+{% block content %}
+<section class="photographer-shell">
+  <a class="back-link" href="{% url 'evento_lista' %}">← Voltar aos eventos</a>
+  <div class="photographer-card event-form-card">
+    <span class="photographer-eyebrow">CONFIRMAÇÃO</span>
+    <h1>Excluir evento</h1>
+    <p>Tem certeza de que deseja excluir <strong>"{{ evento.nome }}"</strong> ({{ evento.data|date:"d/m/Y" }})?</p>
+
+    <ul class="delete-summary">
+      <li><strong>{{ total_fotos }}</strong> foto(s) serão apagadas do servidor</li>
+      <li><strong>{{ total_sessoes }}</strong> sessão(ões) de busca de clientes serão removidas</li>
+    </ul>
+
+    {% if sessoes_pagas %}
+      <p class="form-error" role="alert">
+        Atenção: {{ sessoes_pagas }} cliente(s) já pagaram por fotos deste evento.
+        Depois da exclusão, eles perdem o acesso às fotos compradas.
+      </p>
+    {% endif %}
+
+    <p class="delete-warning">Esta ação não pode ser desfeita. Se quiser só tirar o evento da busca, use "Desativar para buscas".</p>
+
+    <form method="post" class="form-actions">
+      {% csrf_token %}
+      <a class="photographer-button button-secondary" href="{% url 'evento_lista' %}">Cancelar</a>
+      <button class="photographer-button button-danger" type="submit">Excluir definitivamente</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

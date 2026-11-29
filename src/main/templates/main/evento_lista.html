@@ -49,17 +49,20 @@
         <a class="event-photos-link" href="{% url 'evento_fotos' evento.pk %}">
           Gerenciar fotos <span aria-hidden="true">→</span>
         </a>
-        {% if evento.ativo %}
-          <form method="post" action="{% url 'evento_desativar' evento.pk %}">
-            {% csrf_token %}
-            <button class="event-activate-button" type="submit">Desativar para buscas</button>
-          </form>
-        {% else %}
-          <form method="post" action="{% url 'evento_ativar' evento.pk %}">
-            {% csrf_token %}
-            <button class="event-activate-button" type="submit">Disponibilizar para busca</button>
-          </form>
-        {% endif %}
+        <div class="event-card-actions">
+          {% if evento.ativo %}
+            <form method="post" action="{% url 'evento_desativar' evento.pk %}">
+              {% csrf_token %}
+              <button class="event-activate-button" type="submit">Desativar para buscas</button>
+            </form>
+          {% else %}
+            <form method="post" action="{% url 'evento_ativar' evento.pk %}">
+              {% csrf_token %}
+              <button class="event-activate-button" type="submit">Disponibilizar para busca</button>
+            </form>
+          {% endif %}
+          <a class="event-delete-link" href="{% url 'evento_excluir' evento.pk %}">Excluir evento</a>
+        </div>
       </article>
     {% empty %}
       <div class="photographer-card empty-events">

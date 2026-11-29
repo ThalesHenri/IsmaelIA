@@ -7,10 +7,15 @@ from main.services.postagem_service import listar_postagens
 
 def home(request):
     """View da página inicial/landing."""
-    pacotes = listar_pacotes()[:3]
-    postagens = listar_postagens()[:3]
+    postagens = listar_postagens()
+    # Foto de fundo do topo: a postagem mais recente que tenha foto.
+    destaque = postagens.exclude(foto="").exclude(foto__isnull=True).first()
     return render(
         request,
         "main/index.html",
-        {"pacotes": pacotes, "postagens": postagens},
+        {
+            "pacotes": listar_pacotes()[:3],
+            "postagens": postagens[:4],
+            "destaque": destaque,
+        },
     )

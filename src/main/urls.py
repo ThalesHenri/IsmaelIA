@@ -27,6 +27,8 @@ from main.views.evento_view import (
 from main.views.digitalizacao_view import (
     buscar_rosto,
     criar_checkout_pro,
+    baixar_foto,
+    baixar_fotos_zip,
     foto_previa,
     resultado,
     scan,
@@ -86,6 +88,16 @@ urlpatterns = [
         "resultado/<str:codigo>/checkout/",
         criar_checkout_pro,
         name="criar_checkout_pro",
+    ),
+    path(
+        "resultado/<str:codigo>/baixar/<int:indice>/",
+        baixar_foto,
+        name="baixar_foto",
+    ),
+    path(
+        "resultado/<str:codigo>/baixar/",
+        baixar_fotos_zip,
+        name="baixar_fotos_zip",
     ),
     path("webhooks/mercado-pago/", webhook_mercado_pago, name="webhook_mercado_pago"),
     path("resultado/<str:codigo>/foto/<int:indice>/", foto_previa, name="foto_previa"),

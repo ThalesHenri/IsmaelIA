@@ -1,18 +1,21 @@
 """Views para escaneamento facial e galeria de fotos do evento."""
 import json
 import logging
+import mimetypes
+from tempfile import SpooledTemporaryFile
 from decimal import Decimal
 from decimal import InvalidOperation
 from urllib.parse import urljoin, urlsplit
+from zipfile import ZIP_STORED, ZipFile
 
 from django.contrib import messages
 from django.conf import settings
-from django.http import Http404, HttpResponse, JsonResponse
+from django.http import FileResponse, Http404, HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.templatetags.static import static
 from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from main.models.digitalizacao_model import (
     EventoDigitalizacao,
@@ -104,6 +107,78 @@ def foto_previa(request, codigo, indice):
         raise Http404
     resposta = HttpResponse(jpeg, content_type="image/jpeg")
     resposta["Cache-Control"] = "private, max-age=3600"
+    return resposta
+
+
+def _arquivo_original_sessao(sessao, indice):
+    if indice < 0 or indice >= len(sessao.fotos_encontradas):
+        raise Http404
+    try:
+        return facial.caminho_foto_seguro(sessao.fotos_encontradas[indice])
+    except FileNotFoundError as exc:
+        raise Http404 from exc
+
+
+@require_GET
+def baixar_foto(request, codigo, indice):
+    """Entrega o original correspondente a uma foto encontrada e já paga."""
+    sessao = get_object_or_404(SessaoDigitalizacao, codigo=codigo)
+    if not sessao.pago:
+        return HttpResponseForbidden(
+            "As fotos serão liberadas após a confirmação do pagamento."
+        )
+
+    caminho = _arquivo_original_sessao(sessao, indice)
+    nome = f"foto-{indice + 1}{caminho.suffix.lower()}"
+    try:
+        arquivo = caminho.open("rb")
+    except FileNotFoundError as exc:
+        raise Http404 from exc
+    resposta = FileResponse(
+        arquivo,
+        as_attachment=True,
+        filename=nome,
+        content_type=mimetypes.guess_type(caminho.name)[0] or "application/octet-stream",
+    )
+    resposta["Cache-Control"] = "private, no-store"
+    return resposta
+
+
+@require_GET
+def baixar_fotos_zip(request, codigo):
+    """Entrega em ZIP os originais encontrados para uma sessão já paga."""
+    sessao = get_object_or_404(SessaoDigitalizacao, codigo=codigo)
+    if not sessao.pago:
+        return HttpResponseForbidden(
+            "As fotos serão liberadas após a confirmação do pagamento."
+        )
+    if not sessao.fotos_encontradas:
+        raise Http404
+
+    caminhos = [
+        _arquivo_original_sessao(sessao, indice)
+        for indice in range(len(sessao.fotos_encontradas))
+    ]
+    arquivo_zip = SpooledTemporaryFile(max_size=10 * 1024 * 1024, mode="w+b")
+    try:
+        with ZipFile(arquivo_zip, mode="w", compression=ZIP_STORED) as pacote:
+            for indice, caminho in enumerate(caminhos, start=1):
+                pacote.write(
+                    caminho,
+                    arcname=f"foto-{indice}{caminho.suffix.lower()}",
+                )
+        arquivo_zip.seek(0)
+    except OSError:
+        arquivo_zip.close()
+        raise
+
+    resposta = FileResponse(
+        arquivo_zip,
+        as_attachment=True,
+        filename=f"fotos-{sessao.codigo}.zip",
+        content_type="application/zip",
+    )
+    resposta["Cache-Control"] = "private, no-store"
     return resposta
 
 

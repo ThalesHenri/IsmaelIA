@@ -231,7 +231,7 @@ button:disabled, .btn:disabled { opacity: 0.4; cursor: not-allowed; }
   inset: 0;
   z-index: -2;
   background: var(--hero-img) center 30% / cover no-repeat, #0b0b0b;
-  filter: grayscale(1) contrast(1.08) brightness(0.9);
+  filter: contrast(1.08) brightness(0.9);
   transform: scale(1.03);
 }
 .hero::before {
@@ -384,11 +384,8 @@ button:disabled, .btn:disabled { opacity: 0.4; cursor: not-allowed; }
   max-width: 150px;
   max-height: 76px;
   object-fit: contain;
-  filter: grayscale(1) brightness(1.15);
-  opacity: 0.88;
-  transition: opacity 160ms ease, filter 160ms ease;
+  opacity: 1;
 }
-.parceiro:hover img { filter: grayscale(0); opacity: 1; }
 
 /* --------------------------------------------------------------------------
    Home — nossos eventos
@@ -417,7 +414,6 @@ button:disabled, .btn:disabled { opacity: 0.4; cursor: not-allowed; }
   width: 100%;
   height: 100%;
   object-fit: cover;
-  filter: grayscale(1) contrast(1.05);
   transition: transform 400ms ease;
 }
 .evento-card::after {
@@ -761,23 +757,82 @@ button:disabled, .btn:disabled { opacity: 0.4; cursor: not-allowed; }
 .resultado-header .contagem { margin: 0; font-size: 1.05rem; font-weight: 700; }
 .preview-area { margin-bottom: 36px; }
 .preview-area h2, .pagamento-card h2 { margin: 0 0 18px; color: var(--gold); font-size: 1.1rem; font-weight: 600; letter-spacing: 0.24em; text-align: center; text-transform: uppercase; }
-.fotos-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
-.foto-item { position: relative; aspect-ratio: 1; overflow: hidden; border-radius: var(--radius); background: var(--surface-2); }
-.foto-item img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.watermark-badge {
+.fotos-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.foto-card { min-width: 0; }
+.foto-item {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  cursor: zoom-in;
+}
+.foto-item img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform 180ms ease; }
+.foto-item:hover img { transform: scale(1.03); }
+.photo-zoom-hint {
   position: absolute;
+  right: 12px;
   bottom: 12px;
-  left: 50%;
   padding: 4px 10px;
   border-radius: 999px;
-  background: rgba(0,0,0,0.7);
+  background: rgba(0,0,0,0.72);
   color: #fff;
-  font-size: 0.65rem;
+  font-size: 0.68rem;
   font-weight: 700;
-  letter-spacing: 0.06em;
-  white-space: nowrap;
-  transform: translateX(-50%);
 }
+.photo-download-link { display: inline-block; margin-top: 8px; color: var(--text); font-size: 0.76rem; font-weight: 600; text-underline-offset: 4px; }
+.photo-lightbox {
+  width: min(96vw, 1280px);
+  height: min(92vh, 900px);
+  max-width: none;
+  max-height: none;
+  padding: 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: rgba(7,7,7,0.98);
+  color: var(--text);
+}
+.photo-lightbox[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
+.photo-lightbox::backdrop { background: rgba(0,0,0,0.88); }
+.photo-lightbox-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+.photo-lightbox-toolbar > span { margin-right: auto; color: var(--muted); font-size: 0.78rem; }
+.lightbox-control {
+  min-width: 42px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: 600 0.76rem var(--font);
+  cursor: pointer;
+}
+.lightbox-control:hover { background: var(--surface-2); }
+.photo-lightbox-stage { min-height: 0; overflow: auto; display: grid; place-items: center; }
+.photo-lightbox-stage img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; transform-origin: center; }
+.lightbox-navigation {
+  position: absolute;
+  top: 50%;
+  z-index: 1;
+  width: 44px;
+  height: 56px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: rgba(0,0,0,0.72);
+  color: var(--text);
+  font-size: 2rem;
+  line-height: 1;
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+.lightbox-previous { left: 20px; }
+.lightbox-next { right: 20px; }
+.lightbox-navigation:disabled { opacity: 0.35; cursor: not-allowed; }
+.download-all-button { margin-top: 14px; }
 .empty { padding: 40px 0; color: var(--muted); text-align: center; }
 .pagamento-card {
   padding: 32px 28px;
@@ -887,6 +942,10 @@ button:disabled, .btn:disabled { opacity: 0.4; cursor: not-allowed; }
   cursor: pointer;
 }
 .upload-selection { min-height: 36px; padding: 8px 0; color: var(--muted); font-size: 0.75rem; overflow-wrap: anywhere; }
+.upload-preview-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; margin: 8px 0 16px; }
+.upload-preview-item { min-width: 0; margin: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+.upload-preview-item img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.upload-preview-item figcaption { overflow: hidden; padding: 6px 8px; color: var(--muted); font-size: 0.62rem; text-overflow: ellipsis; white-space: nowrap; }
 .upload-form .photographer-button { width: 100%; }
 .photo-library-heading { margin-bottom: 18px; }
 .uploaded-photo-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }

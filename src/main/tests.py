@@ -4,6 +4,7 @@ from decimal import Decimal
 from pathlib import Path
 import tempfile
 from unittest.mock import patch
+import zipfile
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -20,6 +21,7 @@ from main.models.digitalizacao_model import (
 from main.models.configuracoes_pagamento_model import ConfiguracoesPagamento
 from main.models.colaborador_model import Colaborador
 from main.models.postagem_model import Postagem
+from main.services import reconhecimento_facial_service as facial
 from main.views.digitalizacao_view import calcular_valor
 from main.services.pagamento_service import PagamentoError, PagamentoService
 
@@ -336,11 +338,137 @@ class DigitalizacaoTests(TestCase):
     def test_face_search_only_returns_photos_from_selected_event(
         self, _limite, _rostos, _indice
     ):
-        from main.services.reconhecimento_facial_service import buscar_fotos_por_rosto
-
-        fotos = buscar_fotos_por_rosto(object(), evento_slug="casamento")
+        fotos = facial.buscar_fotos_por_rosto(object(), evento_slug="casamento")
 
         self.assertSetEqual(set(fotos), {"casamento/cerimonia.jpg"})
+
+
+class WatermarkedPreviewTests(TestCase):
+    def test_preview_uses_the_site_logo_as_a_visible_watermark(self):
+        with tempfile.TemporaryDirectory() as pasta_temporaria:
+            caminho_foto = Path(pasta_temporaria) / "foto.jpg"
+            Image.new("RGB", (900, 600), color=(18, 18, 18)).save(caminho_foto)
+            with override_settings(FOTOS_EVENTO_DIR=pasta_temporaria):
+                previa = facial.gerar_previa("foto.jpg")
+
+        imagem_resultado = np.asarray(Image.open(BytesIO(previa)).convert("RGB"))
+        self.assertEqual(imagem_resultado.shape, (600, 900, 3))
+        self.assertGreater(float(imagem_resultado.mean()), 18)
+
+
+class PhotoDownloadTests(TestCase):
+    def setUp(self):
+        self.evento = EventoDigitalizacao.objects.create(
+            nome="Evento para download",
+            data="2026-12-20",
+        )
+        self.sessao = SessaoDigitalizacao.objects.create(
+            evento=self.evento,
+            codigo="DOWNLOAD1",
+            fotos_encontradas=[
+                f"{self.evento.slug}/primeira.jpg",
+                f"{self.evento.slug}/segunda.png",
+            ],
+            total_fotos_encontradas=2,
+            valor_total=Decimal("20.00"),
+        )
+
+    def _gravar_originais(self, pasta):
+        pasta_evento = Path(pasta) / self.evento.slug
+        pasta_evento.mkdir(parents=True)
+        originais = {
+            "primeira.jpg": b"original-jpeg-bytes",
+            "segunda.png": b"original-png-bytes",
+        }
+        for nome, conteudo in originais.items():
+            (pasta_evento / nome).write_bytes(conteudo)
+        (pasta_evento / "fora-da-sessao.jpg").write_bytes(b"not-in-this-session")
+        return originais
+
+    def test_original_download_is_denied_until_payment_is_confirmed(self):
+        with tempfile.TemporaryDirectory() as pasta_temporaria:
+            self._gravar_originais(pasta_temporaria)
+            with override_settings(FOTOS_EVENTO_DIR=pasta_temporaria):
+                individual = self.client.get(
+                    reverse("baixar_foto", args=[self.sessao.codigo, 0])
+                )
+                zip_response = self.client.get(
+                    reverse("baixar_fotos_zip", args=[self.sessao.codigo])
+                )
+
+        self.assertEqual(individual.status_code, 403)
+        self.assertEqual(zip_response.status_code, 403)
+
+    def test_paid_individual_download_returns_the_original_bytes(self):
+        self.sessao.pago = True
+        self.sessao.save(update_fields=["pago"])
+        with tempfile.TemporaryDirectory() as pasta_temporaria:
+            originais = self._gravar_originais(pasta_temporaria)
+            with override_settings(FOTOS_EVENTO_DIR=pasta_temporaria):
+                response = self.client.get(
+                    reverse("baixar_foto", args=[self.sessao.codigo, 0])
+                )
+                conteudo = b"".join(response.streaming_content)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(conteudo, originais["primeira.jpg"])
+        self.assertIn('filename="foto-1.jpg"', response["Content-Disposition"])
+        self.assertEqual(response["Cache-Control"], "private, no-store")
+
+    def test_paid_zip_contains_only_session_originals_without_recompression(self):
+        self.sessao.pago = True
+        self.sessao.save(update_fields=["pago"])
+        with tempfile.TemporaryDirectory() as pasta_temporaria:
+            originais = self._gravar_originais(pasta_temporaria)
+            with override_settings(FOTOS_EVENTO_DIR=pasta_temporaria):
+                response = self.client.get(
+                    reverse("baixar_fotos_zip", args=[self.sessao.codigo])
+                )
+                conteudo_zip = b"".join(response.streaming_content)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/zip")
+        with zipfile.ZipFile(BytesIO(conteudo_zip)) as pacote:
+            self.assertSetEqual(set(pacote.namelist()), {"foto-1.jpg", "foto-2.png"})
+            self.assertEqual(pacote.read("foto-1.jpg"), originais["primeira.jpg"])
+            self.assertEqual(pacote.read("foto-2.png"), originais["segunda.png"])
+
+    def test_download_cannot_address_a_photo_outside_the_session(self):
+        self.sessao.pago = True
+        self.sessao.save(update_fields=["pago"])
+
+        response = self.client.get(
+            reverse("baixar_foto", args=[self.sessao.codigo, 2])
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_download_rejects_paths_outside_the_private_photo_root(self):
+        self.sessao.pago = True
+        self.sessao.fotos_encontradas = ["../fora-da-sessao.jpg"]
+        self.sessao.save(update_fields=["pago", "fotos_encontradas"])
+
+        with tempfile.TemporaryDirectory() as pasta_temporaria:
+            with override_settings(FOTOS_EVENTO_DIR=pasta_temporaria):
+                response = self.client.get(
+                    reverse("baixar_foto", args=[self.sessao.codigo, 0])
+                )
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_paid_result_page_offers_individual_and_zip_downloads(self):
+        self.sessao.pago = True
+        self.sessao.save(update_fields=["pago"])
+
+        response = self.client.get(reverse("resultado", args=[self.sessao.codigo]))
+
+        self.assertContains(response, reverse("baixar_fotos_zip", args=[self.sessao.codigo]))
+        self.assertContains(
+            response,
+            reverse("baixar_foto", args=[self.sessao.codigo, 0]),
+        )
+        self.assertContains(response, 'id="photo-lightbox"')
+        self.assertContains(response, "Ajustar à tela")
 
 
 class PageLayoutTests(TestCase):
@@ -359,8 +487,17 @@ class PageLayoutTests(TestCase):
                 response = self.client.get(url)
                 self.assertEqual(response.status_code, 200)
                 self.assertIn(f'<body class="{body_class}">', response.content.decode())
-                self.assertContains(response, "css/style.css?v=20")
-                self.assertContains(response, "js/app.js?v=20")
+                self.assertContains(response, "css/style.css?v=21")
+                self.assertContains(response, "js/app.js?v=21")
+
+    def test_home_and_collaborator_photos_are_not_forced_to_grayscale(self):
+        stylesheet = Path(__file__).resolve().parents[1] / "static" / "css" / "style.css"
+        css = stylesheet.read_text(encoding="utf-8")
+
+        for selector in (".hero-fundo", ".evento-card img", ".parceiro img"):
+            with self.subTest(selector=selector):
+                regra = css.split(selector + " {", 1)[1].split("}", 1)[0]
+                self.assertNotIn("grayscale", regra)
 
 
 class PhotoUploadTests(TestCase):
@@ -391,6 +528,7 @@ class PhotoUploadTests(TestCase):
                 self.assertEqual(pagina.status_code, 200)
                 self.assertContains(pagina, 'name="fotos"')
                 self.assertContains(pagina, "multiple")
+                self.assertContains(pagina, 'id="upload-previews"')
                 response = self.client.post(
                     reverse("evento_fotos", args=[self.evento.pk]),
                     {

@@ -22,15 +22,45 @@
       <h2>Prévia com Marca d'Água</h2>
       <div class="fotos-grid">
         {% for previa in previas %}
-          <div class="foto-item">
-            <img src="{{ previa }}" alt="Prévia protegida com marca d'água" loading="lazy">
-            <div class="watermark-badge">© Ismael Pessoa — Amostra</div>
-          </div>
+          <article class="foto-card">
+            <button
+              class="foto-item photo-view-trigger"
+              type="button"
+              data-photo-src="{{ previa }}"
+              data-photo-index="{{ forloop.counter0 }}"
+              aria-label="Ampliar foto {{ forloop.counter }}"
+            >
+              <img src="{{ previa }}" alt="Prévia protegida com marca d'água" loading="lazy">
+              <span class="photo-zoom-hint" aria-hidden="true">Ampliar</span>
+            </button>
+            {% if sessao.pago and sessao.fotos_encontradas %}
+              <a class="photo-download-link" href="{% url 'baixar_foto' sessao.codigo forloop.counter0 %}">
+                Baixar foto original
+              </a>
+            {% endif %}
+          </article>
         {% empty %}
           <p class="empty">Nenhuma foto disponível no momento.</p>
         {% endfor %}
       </div>
     </div>
+
+    {% if previas %}
+      <dialog class="photo-lightbox" id="photo-lightbox" aria-label="Visualização ampliada da foto">
+        <div class="photo-lightbox-toolbar">
+          <span id="photo-lightbox-count" aria-live="polite"></span>
+          <button type="button" class="lightbox-control" data-zoom-out aria-label="Diminuir zoom">−</button>
+          <button type="button" class="lightbox-control" data-zoom-reset>Ajustar à tela</button>
+          <button type="button" class="lightbox-control" data-zoom-in aria-label="Aumentar zoom">+</button>
+          <button type="button" class="lightbox-control lightbox-close" data-lightbox-close aria-label="Fechar visualização">Fechar</button>
+        </div>
+        <button type="button" class="lightbox-navigation lightbox-previous" data-lightbox-previous aria-label="Foto anterior">‹</button>
+        <div class="photo-lightbox-stage" id="photo-lightbox-stage">
+          <img id="photo-lightbox-image" alt="Prévia protegida ampliada">
+        </div>
+        <button type="button" class="lightbox-navigation lightbox-next" data-lightbox-next aria-label="Próxima foto">›</button>
+      </dialog>
+    {% endif %}
 
     <div class="pagamento-card">
       <h2>Adquira suas fotos</h2>
@@ -46,6 +76,11 @@
         </form>
       {% else %}
         <span class="badge-pago">Pagamento confirmado — fotos liberadas</span>
+        {% if sessao.fotos_encontradas %}
+          <a class="btn-pagar download-all-button" href="{% url 'baixar_fotos_zip' sessao.codigo %}">
+            Baixar todas em ZIP
+          </a>
+        {% endif %}
       {% endif %}
     </div>
   </div>

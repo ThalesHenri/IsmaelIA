@@ -1,2 +1,0 @@
-Coloque aqui as fotos do evento (jpg, png, webp).
-Subpastas também são lidas.

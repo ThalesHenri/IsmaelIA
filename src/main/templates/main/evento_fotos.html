@@ -38,6 +38,7 @@
       <div class="upload-selection" id="upload-selection" aria-live="polite">
         Selecione uma ou mais imagens para ver os nomes dos arquivos.
       </div>
+      <div class="upload-preview-grid" id="upload-previews" aria-label="Prévias das fotos selecionadas"></div>
       <button class="photographer-button" type="submit">Enviar fotos</button>
     </form>
   </div>
@@ -134,16 +135,41 @@
 document.addEventListener("DOMContentLoaded", function () {
   const input = document.getElementById("id_fotos");
   const selection = document.getElementById("upload-selection");
-  if (!input || !selection) return;
+  const previews = document.getElementById("upload-previews");
+  if (!input || !selection || !previews) return;
+  let previewUrls = [];
+
+  function limparPrevias() {
+    previewUrls.forEach(url => URL.revokeObjectURL(url));
+    previewUrls = [];
+    previews.replaceChildren();
+  }
 
   input.addEventListener("change", function () {
     const files = Array.from(input.files || []);
+    limparPrevias();
     selection.textContent = files.length
       ? files.length + (files.length === 1 ? " foto selecionada: " : " fotos selecionadas: ")
         + files.slice(0, 3).map(file => file.name).join(", ")
         + (files.length > 3 ? " e mais " + (files.length - 3) : "")
       : "Selecione uma ou mais imagens para ver os nomes dos arquivos.";
+
+    files.forEach(file => {
+      const url = URL.createObjectURL(file);
+      previewUrls.push(url);
+      const item = document.createElement("figure");
+      item.className = "upload-preview-item";
+      const imagem = document.createElement("img");
+      imagem.src = url;
+      imagem.alt = "Prévia de " + file.name;
+      const legenda = document.createElement("figcaption");
+      legenda.textContent = file.name;
+      item.append(imagem, legenda);
+      previews.append(item);
+    });
   });
+
+  window.addEventListener("pagehide", limparPrevias, { once: true });
 });
 </script>
 {% endblock %}

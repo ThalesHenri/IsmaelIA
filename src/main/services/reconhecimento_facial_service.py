@@ -19,6 +19,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 from django.conf import settings
+from django.contrib.staticfiles import finders
 
 MODELO_DETECTOR = "face_detection_yunet_2023mar.onnx"
 MODELO_RECONHECEDOR = "face_recognition_sface_2021dec.onnx"
@@ -246,8 +247,8 @@ def caminho_foto_seguro(nome_relativo: str) -> Path:
     return caminho
 
 
-def gerar_previa(nome_relativo: str, largura_max: int = 900, texto: str = "AMOSTRA") -> bytes:
-    """Gera um JPEG reduzido com marca d'água para mostrar antes do pagamento."""
+def gerar_previa(nome_relativo: str, largura_max: int = 900) -> bytes:
+    """Gera um JPEG reduzido com o logo repetido como marca d'água."""
     img = _ler_imagem_arquivo(caminho_foto_seguro(nome_relativo))
     if img is None:
         raise FileNotFoundError(nome_relativo)
@@ -257,17 +258,45 @@ def gerar_previa(nome_relativo: str, largura_max: int = 900, texto: str = "AMOST
         img = cv2.resize(img, (largura_max, int(h * largura_max / w)), interpolation=cv2.INTER_AREA)
     h, w = img.shape[:2]
 
-    camada = img.copy()
-    fonte = cv2.FONT_HERSHEY_SIMPLEX
-    escala = w / 500
-    espessura = max(2, int(escala * 2))
-    (tw, th), _ = cv2.getTextSize(texto, fonte, escala, espessura)
-    passo_x, passo_y = tw + int(w * 0.15), th + int(h * 0.12)
-    for linha, y in enumerate(range(th, h + th, passo_y)):
+    caminho_logo = finders.find("img/LogoIsmael.png")
+    if not caminho_logo:
+        raise FileNotFoundError("Logo da marca d'água não encontrado: img/LogoIsmael.png")
+    logo = cv2.imread(caminho_logo, cv2.IMREAD_UNCHANGED)
+    if logo is None or logo.ndim != 3 or logo.shape[2] not in (3, 4):
+        raise ValueError("Não foi possível ler o logo da marca d'água.")
+
+    largura_logo = min(w, max(1, int(w * 0.22)))
+    altura_logo = max(1, int(logo.shape[0] * largura_logo / logo.shape[1]))
+    logo = cv2.resize(logo, (largura_logo, altura_logo), interpolation=cv2.INTER_AREA)
+    logo_bgr = logo[:, :, :3]
+    if logo.shape[2] == 4:
+        alpha_logo = logo[:, :, 3].astype(np.float32) / 255
+    else:
+        alpha_logo = np.ones((altura_logo, largura_logo), dtype=np.float32)
+    alpha_logo *= 0.35
+
+    passo_x = max(largura_logo + 1, int(w * 0.32))
+    passo_y = max(altura_logo + 1, int(h * 0.28))
+    for linha, y in enumerate(range(-altura_logo // 2, h, passo_y)):
         deslocamento = (passo_x // 2) * (linha % 2)
         for x in range(-deslocamento, w, passo_x):
-            cv2.putText(camada, texto, (x, y), fonte, escala, (255, 255, 255), espessura, cv2.LINE_AA)
-    img = cv2.addWeighted(camada, 0.35, img, 0.65, 0)
+            esquerda = max(x, 0)
+            topo = max(y, 0)
+            direita = min(x + largura_logo, w)
+            base = min(y + altura_logo, h)
+            if esquerda >= direita or topo >= base:
+                continue
+
+            logo_esquerda = esquerda - x
+            logo_topo = topo - y
+            logo_direita = logo_esquerda + direita - esquerda
+            logo_base = logo_topo + base - topo
+            mascara = alpha_logo[logo_topo:logo_base, logo_esquerda:logo_direita, None]
+            regiao = img[topo:base, esquerda:direita]
+            marca = logo_bgr[logo_topo:logo_base, logo_esquerda:logo_direita]
+            img[topo:base, esquerda:direita] = (
+                regiao * (1 - mascara) + marca * mascara
+            ).astype(np.uint8)
 
     ok, buffer = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 80])
     if not ok:

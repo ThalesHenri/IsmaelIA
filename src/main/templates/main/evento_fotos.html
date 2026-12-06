@@ -39,6 +39,14 @@
         Selecione uma ou mais imagens para ver os nomes dos arquivos.
       </div>
       <div class="upload-preview-grid" id="upload-previews" aria-label="Prévias das fotos selecionadas"></div>
+      <div class="upload-progress" id="upload-progress" hidden>
+        <div class="upload-progress-heading">
+          <span id="upload-progress-status" aria-live="polite">Preparando envio</span>
+          <span id="upload-progress-percent">0%</span>
+        </div>
+        <progress id="upload-progress-bar" max="100" value="0" aria-label="Progresso do envio"></progress>
+      </div>
+      <p class="upload-feedback" id="upload-feedback" role="status" aria-live="polite"></p>
       <button class="photographer-button" type="submit">Enviar fotos</button>
     </form>
   </div>
@@ -136,7 +144,14 @@ document.addEventListener("DOMContentLoaded", function () {
   const input = document.getElementById("id_fotos");
   const selection = document.getElementById("upload-selection");
   const previews = document.getElementById("upload-previews");
-  if (!input || !selection || !previews) return;
+  const form = document.querySelector(".upload-form");
+  const progressArea = document.getElementById("upload-progress");
+  const progressBar = document.getElementById("upload-progress-bar");
+  const progressStatus = document.getElementById("upload-progress-status");
+  const progressPercent = document.getElementById("upload-progress-percent");
+  const feedback = document.getElementById("upload-feedback");
+  const submit = form && form.querySelector('button[type="submit"]');
+  if (!input || !selection || !previews || !form || !progressArea || !submit) return;
   let previewUrls = [];
 
   function limparPrevias() {
@@ -148,6 +163,7 @@ document.addEventListener("DOMContentLoaded", function () {
   input.addEventListener("change", function () {
     const files = Array.from(input.files || []);
     limparPrevias();
+    feedback.textContent = "";
     selection.textContent = files.length
       ? files.length + (files.length === 1 ? " foto selecionada: " : " fotos selecionadas: ")
         + files.slice(0, 3).map(file => file.name).join(", ")
@@ -167,6 +183,71 @@ document.addEventListener("DOMContentLoaded", function () {
       item.append(imagem, legenda);
       previews.append(item);
     });
+  });
+
+  form.addEventListener("submit", function (event) {
+    if (!input.files || !input.files.length) return;
+    event.preventDefault();
+
+    const dados = new FormData(form);
+    const xhr = new XMLHttpRequest();
+    const textoBotao = submit.textContent;
+    progressArea.hidden = false;
+    progressBar.value = 0;
+    progressStatus.textContent = "Enviando fotos";
+    progressPercent.textContent = "0%";
+    feedback.textContent = "";
+    submit.disabled = true;
+    input.disabled = true;
+    submit.textContent = "Enviando...";
+
+    xhr.open("POST", form.action || window.location.href);
+    xhr.setRequestHeader("X-Requested-With", "XMLHttpRequest");
+    xhr.upload.addEventListener("progress", function (progresso) {
+      if (!progresso.lengthComputable) return;
+      const percentual = Math.round((progresso.loaded / progresso.total) * 100);
+      progressBar.value = percentual;
+      progressPercent.textContent = percentual + "%";
+    });
+    xhr.upload.addEventListener("load", function () {
+      progressBar.value = 100;
+      progressPercent.textContent = "100%";
+      progressStatus.textContent = "Upload recebido; salvando fotos no servidor...";
+    });
+    xhr.addEventListener("load", function () {
+      let resposta = {};
+      try {
+        resposta = JSON.parse(xhr.responseText);
+      } catch (erro) {
+        if (xhr.responseURL && new URL(xhr.responseURL).pathname !== window.location.pathname) {
+          window.location.assign(xhr.responseURL);
+          return;
+        }
+      }
+
+      if (xhr.status >= 200 && xhr.status < 300 && resposta.redirect) {
+        progressStatus.textContent = "Fotos salvas. Atualizando galeria...";
+        window.location.assign(resposta.redirect);
+        return;
+      }
+
+      const erros = Object.values(resposta.errors || {}).flat().map(erro => erro.message);
+      feedback.textContent = erros.join(" ") || "Não foi possível concluir o envio. Tente novamente.";
+      progressStatus.textContent = "Envio não concluído";
+      progressArea.hidden = true;
+      input.disabled = false;
+      submit.disabled = false;
+      submit.textContent = textoBotao;
+    });
+    xhr.addEventListener("error", function () {
+      feedback.textContent = "Falha de conexão durante o envio. Verifique a rede e tente novamente.";
+      progressStatus.textContent = "Envio interrompido";
+      progressArea.hidden = true;
+      input.disabled = false;
+      submit.disabled = false;
+      submit.textContent = textoBotao;
+    });
+    xhr.send(dados);
   });
 
   window.addEventListener("pagehide", limparPrevias, { once: true });

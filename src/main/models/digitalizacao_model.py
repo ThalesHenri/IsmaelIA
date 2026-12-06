@@ -145,3 +145,49 @@ class SessaoDigitalizacao(models.Model):
 
     def __str__(self):
         return f"{self.codigo} - {self.evento.nome}"
+
+
+class CompraFotos(models.Model):
+    """Compra imutável de uma seleção de fotos encontrada em uma sessão."""
+    sessao = models.ForeignKey(
+        SessaoDigitalizacao,
+        on_delete=models.CASCADE,
+        related_name="compras",
+        verbose_name="Sessão de digitalização",
+    )
+    codigo = models.CharField(max_length=20, unique=True, verbose_name="Código da compra")
+    indices_fotos = models.JSONField(default=list, verbose_name="Índices das fotos")
+    valor_total = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=0.00,
+        verbose_name="Valor total",
+    )
+    pago = models.BooleanField(default=False, verbose_name="Pago")
+    pagamento_id = models.CharField(max_length=100, blank=True, verbose_name="ID do pagamento")
+    pagamento_status = models.CharField(max_length=30, blank=True, verbose_name="Status do pagamento")
+    mercado_pago_order_id = models.CharField(
+        max_length=100,
+        blank=True,
+        verbose_name="ID da Order do Mercado Pago",
+    )
+    mercado_pago_preference_id = models.CharField(
+        max_length=100,
+        blank=True,
+        verbose_name="ID da Preference do Mercado Pago",
+    )
+    checkout_url = models.URLField(max_length=2048, blank=True, verbose_name="URL do Checkout Pro")
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Compra de Fotos"
+        verbose_name_plural = "Compras de Fotos"
+        ordering = ["-criado_em"]
+
+    def save(self, *args, **kwargs):
+        if not self.codigo:
+            self.codigo = get_random_string(8).upper()
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.codigo} - {self.sessao.codigo}"

@@ -9,8 +9,9 @@ from django.core.paginator import Paginator
 from django.db import transaction
 from django.core.files import File
 from django.core.files.base import ContentFile
-from django.http import Http404, HttpResponse, HttpResponseNotAllowed
+from django.http import Http404, HttpResponse, HttpResponseNotAllowed, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 from PIL import Image, ImageOps
 
@@ -245,6 +246,7 @@ def evento_excluir(request, pk):
 def evento_fotos(request, pk):
     """Lista e recebe fotos em lote, vinculando-as ao evento selecionado."""
     evento = get_object_or_404(EventoDigitalizacao, pk=pk)
+    requisicao_ajax = request.headers.get("x-requested-with") == "XMLHttpRequest"
     if request.method == "POST":
         form = FotoEventoUploadForm(request.POST, request.FILES)
         if form.is_valid():
@@ -262,7 +264,11 @@ def evento_fotos(request, pk):
                 f"{len(fotos)} foto(s) adicionada(s) a {evento.nome}. "
                 "Elas serão indexadas na próxima busca.",
             )
+            if requisicao_ajax:
+                return JsonResponse({"redirect": reverse("evento_fotos", args=[evento.pk])})
             return redirect("evento_fotos", pk=evento.pk)
+        if requisicao_ajax:
+            return JsonResponse({"errors": form.errors.get_json_data()}, status=400)
     elif request.method == "GET":
         form = FotoEventoUploadForm()
     else:

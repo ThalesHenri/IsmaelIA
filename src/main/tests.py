@@ -14,6 +14,7 @@ import numpy as np
 from PIL import Image
 
 from main.models.digitalizacao_model import (
+    CompraFotos,
     EventoDigitalizacao,
     FotoEvento,
     SessaoDigitalizacao,
@@ -361,6 +362,7 @@ class PhotoDownloadTests(TestCase):
         self.evento = EventoDigitalizacao.objects.create(
             nome="Evento para download",
             data="2026-12-20",
+            preco_unitario=Decimal("10.00"),
         )
         self.sessao = SessaoDigitalizacao.objects.create(
             evento=self.evento,
@@ -470,6 +472,61 @@ class PhotoDownloadTests(TestCase):
         self.assertContains(response, 'id="photo-lightbox"')
         self.assertContains(response, "Ajustar à tela")
 
+    def test_result_page_shows_individual_photo_selection_and_initial_total(self):
+        response = self.client.get(reverse("resultado", args=[self.sessao.codigo]))
+
+        self.assertContains(response, 'name="fotos"')
+        self.assertContains(response, 'id="selected-photo-count">2</span>')
+        self.assertContains(response, 'id="selected-photo-total">20.00</span>')
+
+    def test_purchase_download_only_returns_selected_photo(self):
+        compra = CompraFotos.objects.create(
+            sessao=self.sessao,
+            codigo="BUY12345",
+            indices_fotos=[1],
+            valor_total=Decimal("10.00"),
+            pago=True,
+        )
+        with tempfile.TemporaryDirectory() as pasta_temporaria:
+            originais = self._gravar_originais(pasta_temporaria)
+            with override_settings(FOTOS_EVENTO_DIR=pasta_temporaria):
+                individual = self.client.get(
+                    reverse(
+                        "baixar_foto_compra",
+                        args=[self.sessao.codigo, compra.codigo, 1],
+                    )
+                )
+                response_zip = self.client.get(
+                    reverse(
+                        "baixar_compra_zip",
+                        args=[self.sessao.codigo, compra.codigo],
+                    )
+                )
+                conteudo_zip = b"".join(response_zip.streaming_content)
+
+        self.assertEqual(b"".join(individual.streaming_content), originais["segunda.png"])
+        with zipfile.ZipFile(BytesIO(conteudo_zip)) as pacote:
+            self.assertEqual(pacote.namelist(), ["foto-2.png"])
+            self.assertEqual(pacote.read("foto-2.png"), originais["segunda.png"])
+
+    def test_purchase_download_cannot_address_an_unselected_photo(self):
+        compra = CompraFotos.objects.create(
+            sessao=self.sessao,
+            codigo="BUY54321",
+            indices_fotos=[1],
+            valor_total=Decimal("10.00"),
+            pago=True,
+        )
+
+        response = self.client.get(
+            reverse(
+                "baixar_foto_compra",
+                args=[self.sessao.codigo, compra.codigo, 0],
+            )
+        )
+
+        self.assertEqual(response.status_code, 404)
+
 
 class PageLayoutTests(TestCase):
     def test_public_pages_use_their_own_layout_class_and_current_stylesheet(self):
@@ -487,7 +544,7 @@ class PageLayoutTests(TestCase):
                 response = self.client.get(url)
                 self.assertEqual(response.status_code, 200)
                 self.assertIn(f'<body class="{body_class}">', response.content.decode())
-                self.assertContains(response, "css/style.css?v=21")
+                self.assertContains(response, "css/style.css?v=22")
                 self.assertContains(response, "js/app.js?v=21")
 
     def test_home_and_collaborator_photos_are_not_forced_to_grayscale(self):
@@ -529,6 +586,7 @@ class PhotoUploadTests(TestCase):
                 self.assertContains(pagina, 'name="fotos"')
                 self.assertContains(pagina, "multiple")
                 self.assertContains(pagina, 'id="upload-previews"')
+                self.assertContains(pagina, 'id="upload-progress-bar"')
                 response = self.client.post(
                     reverse("evento_fotos", args=[self.evento.pk]),
                     {
@@ -555,6 +613,43 @@ class PhotoUploadTests(TestCase):
                 self.assertEqual(preview.status_code, 200)
                 self.assertEqual(preview["Content-Type"], "image/jpeg")
             storage.__dict__.pop("location", None)
+
+    def test_ajax_upload_returns_confirmation_after_saving_photos(self):
+        storage = FotoEvento._meta.get_field("imagem").storage
+        storage.__dict__.pop("location", None)
+        with tempfile.TemporaryDirectory() as pasta_temporaria:
+            with patch.object(storage, "base_location", pasta_temporaria):
+                response = self.client.post(
+                    reverse("evento_fotos", args=[self.evento.pk]),
+                    {"fotos": [self._imagem_jpeg("cerimonia.jpg")]},
+                    HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+                )
+
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(
+                    response.json(),
+                    {"redirect": reverse("evento_fotos", args=[self.evento.pk])},
+                )
+                self.assertEqual(FotoEvento.objects.filter(evento=self.evento).count(), 1)
+            storage.__dict__.pop("location", None)
+
+    def test_ajax_upload_returns_validation_errors_as_json(self):
+        response = self.client.post(
+            reverse("evento_fotos", args=[self.evento.pk]),
+            {
+                "fotos": [
+                    SimpleUploadedFile(
+                        "invalida.jpg",
+                        b"not an image",
+                        content_type="image/jpeg",
+                    )
+                ]
+            },
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("fotos", response.json()["errors"])
 
     def test_photo_upload_requires_photographer_authentication(self):
         self.client.logout()
@@ -1006,6 +1101,52 @@ class CheckoutProFlowTests(TestCase):
         self.assertTrue(kwargs["failure_url"].startswith("https://"))
         self.assertTrue(kwargs["pending_url"].startswith("https://"))
 
+    @patch(
+        "main.views.digitalizacao_view.PagamentoService.criar_preferencia_checkout",
+        return_value={
+            "preference_id": "PREF-PHOTO-123",
+            "status": "active",
+            "checkout_url": "https://www.mercadopago.com.br/checkout",
+        },
+    )
+    def test_photo_checkout_uses_only_selected_indices_and_server_price(
+        self, criar_preference
+    ):
+        self.sessao.fotos_encontradas = ["evento/1.jpg", "evento/2.jpg", "evento/3.jpg"]
+        self.sessao.save(update_fields=["fotos_encontradas"])
+
+        response = self.client.post(
+            reverse("criar_checkout_fotos", args=[self.sessao.codigo]),
+            {"fotos": ["0", "2"]},
+            HTTP_HOST="site.example.com",
+            HTTP_X_FORWARDED_PROTO="https",
+        )
+
+        compra = CompraFotos.objects.get(sessao=self.sessao)
+        self.assertRedirects(
+            response,
+            "https://www.mercadopago.com.br/checkout",
+            fetch_redirect_response=False,
+        )
+        self.assertEqual(compra.indices_fotos, [0, 2])
+        self.assertEqual(compra.valor_total, Decimal("17.50"))
+        kwargs = criar_preference.call_args.kwargs
+        self.assertEqual(kwargs["valor"], Decimal("17.50"))
+        self.assertEqual(kwargs["codigo_sessao"], compra.codigo)
+        self.assertIn(f"compra={compra.codigo}", kwargs["success_url"])
+
+    def test_photo_checkout_rejects_an_out_of_range_index(self):
+        self.sessao.fotos_encontradas = ["evento/1.jpg"]
+        self.sessao.save(update_fields=["fotos_encontradas"])
+
+        response = self.client.post(
+            reverse("criar_checkout_fotos", args=[self.sessao.codigo]),
+            {"fotos": ["1"]},
+        )
+
+        self.assertRedirects(response, reverse("resultado", args=[self.sessao.codigo]))
+        self.assertFalse(CompraFotos.objects.filter(sessao=self.sessao).exists())
+
     @patch("main.views.digitalizacao_view.PagamentoService.criar_preferencia_checkout")
     def test_existing_preference_is_reused_on_checkout_retry(self, criar_preference):
         self.sessao.mercado_pago_preference_id = "PREF-EXISTING"
@@ -1183,6 +1324,67 @@ class CheckoutProFlowTests(TestCase):
 
         self.sessao.refresh_from_db()
         self.assertFalse(self.sessao.pago)
+
+    @patch(
+        "main.views.digitalizacao_view.PagamentoService.consultar_pagamento",
+        return_value={
+            "id": "PAY-PHOTO-123",
+            "preference_id": "PREF-PHOTO-123",
+            "external_reference": "BUY-CHECK1",
+            "status": "approved",
+            "currency_id": "BRL",
+            "transaction_amount": "8.75",
+        },
+    )
+    def test_photo_purchase_webhook_confirms_only_the_purchase(self, _consultar_pagamento):
+        compra = CompraFotos.objects.create(
+            sessao=self.sessao,
+            codigo="BUY-CHECK1",
+            indices_fotos=[0],
+            valor_total=Decimal("8.75"),
+            mercado_pago_preference_id="PREF-PHOTO-123",
+        )
+
+        response = self.client.post(
+            reverse("webhook_mercado_pago"),
+            data=json.dumps({"type": "payment", "data": {"id": "PAY-PHOTO-123"}}),
+            content_type="application/json",
+        )
+
+        compra.refresh_from_db()
+        self.sessao.refresh_from_db()
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(compra.pago)
+        self.assertFalse(self.sessao.pago)
+
+    @patch(
+        "main.views.digitalizacao_view.PagamentoService.consultar_pagamento",
+        return_value={
+            "id": "PAY-PHOTO-123",
+            "preference_id": "PREF-PHOTO-123",
+            "external_reference": "BUY-CHECK2",
+            "status": "approved",
+            "currency_id": "BRL",
+            "transaction_amount": "20.00",
+        },
+    )
+    def test_photo_purchase_webhook_rejects_an_amount_mismatch(self, _consultar_pagamento):
+        compra = CompraFotos.objects.create(
+            sessao=self.sessao,
+            codigo="BUY-CHECK2",
+            indices_fotos=[0],
+            valor_total=Decimal("8.75"),
+            mercado_pago_preference_id="PREF-PHOTO-123",
+        )
+
+        self.client.post(
+            reverse("webhook_mercado_pago"),
+            data=json.dumps({"type": "payment", "data": {"id": "PAY-PHOTO-123"}}),
+            content_type="application/json",
+        )
+
+        compra.refresh_from_db()
+        self.assertFalse(compra.pago)
 
     @patch(
         "main.views.digitalizacao_view.PagamentoService.consultar_order",

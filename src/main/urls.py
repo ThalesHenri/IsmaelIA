@@ -26,7 +26,10 @@ from main.views.evento_view import (
 )
 from main.views.digitalizacao_view import (
     buscar_rosto,
+    baixar_compra_zip,
+    baixar_foto_compra,
     criar_checkout_pro,
+    criar_checkout_fotos,
     baixar_foto,
     baixar_fotos_zip,
     foto_previa,
@@ -88,6 +91,21 @@ urlpatterns = [
         "resultado/<str:codigo>/checkout/",
         criar_checkout_pro,
         name="criar_checkout_pro",
+    ),
+    path(
+        "resultado/<str:codigo>/checkout-fotos/",
+        criar_checkout_fotos,
+        name="criar_checkout_fotos",
+    ),
+    path(
+        "resultado/<str:codigo>/compra/<str:codigo_compra>/baixar/<int:indice>/",
+        baixar_foto_compra,
+        name="baixar_foto_compra",
+    ),
+    path(
+        "resultado/<str:codigo>/compra/<str:codigo_compra>/baixar/",
+        baixar_compra_zip,
+        name="baixar_compra_zip",
     ),
     path(
         "resultado/<str:codigo>/baixar/<int:indice>/",

@@ -5,7 +5,7 @@ import mimetypes
 from tempfile import SpooledTemporaryFile
 from decimal import Decimal
 from decimal import InvalidOperation
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urlencode, urljoin, urlsplit
 from zipfile import ZIP_STORED, ZipFile
 
 from django.contrib import messages
@@ -18,6 +18,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
 from main.models.digitalizacao_model import (
+    CompraFotos,
     EventoDigitalizacao,
     FotoEvento,
     SessaoDigitalizacao,
@@ -182,6 +183,63 @@ def baixar_fotos_zip(request, codigo):
     return resposta
 
 
+def baixar_foto_compra(request, codigo, codigo_compra, indice):
+    """Entrega somente uma foto incluída em uma compra confirmada."""
+    sessao = get_object_or_404(SessaoDigitalizacao, codigo=codigo)
+    compra = get_object_or_404(CompraFotos, sessao=sessao, codigo=codigo_compra)
+    if not compra.pago:
+        return HttpResponseForbidden("As fotos serão liberadas após a confirmação do pagamento.")
+    if indice not in compra.indices_fotos:
+        raise Http404
+
+    caminho = _arquivo_original_sessao(sessao, indice)
+    try:
+        arquivo = caminho.open("rb")
+    except FileNotFoundError as exc:
+        raise Http404 from exc
+    resposta = FileResponse(
+        arquivo,
+        as_attachment=True,
+        filename=f"foto-{indice + 1}{caminho.suffix.lower()}",
+        content_type=mimetypes.guess_type(caminho.name)[0] or "application/octet-stream",
+    )
+    resposta["Cache-Control"] = "private, no-store"
+    return resposta
+
+
+def baixar_compra_zip(request, codigo, codigo_compra):
+    """Entrega em ZIP apenas as fotos incluídas em uma compra confirmada."""
+    sessao = get_object_or_404(SessaoDigitalizacao, codigo=codigo)
+    compra = get_object_or_404(CompraFotos, sessao=sessao, codigo=codigo_compra)
+    if not compra.pago:
+        return HttpResponseForbidden("As fotos serão liberadas após a confirmação do pagamento.")
+    if not compra.indices_fotos:
+        raise Http404
+
+    caminhos = [
+        _arquivo_original_sessao(sessao, indice)
+        for indice in compra.indices_fotos
+    ]
+    arquivo_zip = SpooledTemporaryFile(max_size=10 * 1024 * 1024, mode="w+b")
+    try:
+        with ZipFile(arquivo_zip, mode="w", compression=ZIP_STORED) as pacote:
+            for indice, caminho in zip(compra.indices_fotos, caminhos):
+                pacote.write(caminho, arcname=f"foto-{indice + 1}{caminho.suffix.lower()}")
+        arquivo_zip.seek(0)
+    except OSError:
+        arquivo_zip.close()
+        raise
+
+    resposta = FileResponse(
+        arquivo_zip,
+        as_attachment=True,
+        filename=f"fotos-{compra.codigo}.zip",
+        content_type="application/zip",
+    )
+    resposta["Cache-Control"] = "private, no-store"
+    return resposta
+
+
 def _order_aprovada(order, valor_esperado):
     if order.get("status") != "processed":
         return False
@@ -256,13 +314,66 @@ def _url_retorno_checkout(request, codigo):
     return urljoin(f"{base_url.rstrip('/')}/", caminho_resultado.lstrip("/"))
 
 
+def _url_retorno_compra(request, codigo_sessao, codigo_compra, checkout):
+    base_url = _url_retorno_checkout(request, codigo_sessao)
+    if not base_url:
+        return None
+    return f"{base_url}?{urlencode({'compra': codigo_compra, 'checkout': checkout})}"
+
+
 def resultado(request, codigo):
     """Tela de resultado: prévias com marca d'água e Checkout Pro."""
     sessao = SessaoDigitalizacao.objects.filter(codigo=codigo).first()
     if not sessao:
         raise Http404
 
-    if (
+    compra_codigo = request.GET.get("compra")
+    compra = None
+    if compra_codigo:
+        compra = CompraFotos.objects.filter(
+            sessao=sessao,
+            codigo=compra_codigo,
+        ).first()
+        if not compra:
+            raise Http404
+
+    if compra and request.GET.get("checkout") in {"success", "pending", "failure"}:
+        if compra.mercado_pago_preference_id:
+            payment_id = request.GET.get("payment_id") or request.GET.get("collection_id")
+            if payment_id:
+                try:
+                    pagamento = PagamentoService().consultar_pagamento(payment_id)
+                except PagamentoError as exc:
+                    messages.error(request, str(exc))
+                else:
+                    preference_id = str(pagamento.get("preference_id") or "")
+                    if (
+                        pagamento.get("external_reference") == compra.codigo
+                        and (
+                            not preference_id
+                            or preference_id == compra.mercado_pago_preference_id
+                        )
+                    ):
+                        compra.pagamento_id = str(pagamento.get("id") or payment_id)
+                        compra.pagamento_status = pagamento.get("status") or ""
+                        compra.pago = compra.pago or _pagamento_aprovado(
+                            pagamento, compra.valor_total
+                        )
+                        compra.save(
+                            update_fields=["pagamento_id", "pagamento_status", "pago"]
+                        )
+        elif compra.mercado_pago_order_id:
+            try:
+                order = PagamentoService().consultar_order(compra.mercado_pago_order_id)
+            except PagamentoError as exc:
+                messages.error(request, str(exc))
+            else:
+                if order.get("external_reference") == compra.codigo:
+                    compra.pagamento_status = order.get("status") or ""
+                    compra.pago = compra.pago or _order_aprovada(order, compra.valor_total)
+                    compra.save(update_fields=["pagamento_status", "pago"])
+
+    if not compra and (
         request.GET.get("checkout") in {"success", "pending", "failure"}
         and sessao.mercado_pago_preference_id
     ):
@@ -290,7 +401,7 @@ def resultado(request, codigo):
                         update_fields=["pagamento_id", "pagamento_status", "pago"]
                     )
 
-    elif (
+    elif not compra and (
         request.GET.get("checkout") in {"success", "pending", "failure"}
         and sessao.mercado_pago_order_id
     ):
@@ -316,11 +427,144 @@ def resultado(request, codigo):
         qtd = FotoEvento.objects.filter(evento=sessao.evento)[: sessao.total_fotos_encontradas].count()
         previas = [static("img/foto-padrao.jpg")] * qtd
 
+    indices_comprados = {
+        indice
+        for compra_paga in sessao.compras.filter(pago=True)
+        for indice in compra_paga.indices_fotos
+    }
+    indices_reservados = {
+        indice
+        for compra_pendente in sessao.compras.filter(pago=False).exclude(checkout_url="")
+        for indice in compra_pendente.indices_fotos
+    }
+    indices_disponiveis = (
+        set(range(len(sessao.fotos_encontradas)))
+        - indices_comprados
+        - indices_reservados
+    )
+
     return render(
         request,
         "main/resultado.html",
-        {"sessao": sessao, "previas": previas},
+        {
+            "sessao": sessao,
+            "previas": previas,
+            "compra": compra,
+            "indices_comprados": indices_comprados,
+            "indices_reservados": indices_reservados,
+            "indices_disponiveis": indices_disponiveis,
+            "total_disponiveis": len(indices_disponiveis),
+            "valor_disponivel": calcular_valor(len(indices_disponiveis), sessao.evento),
+            "permite_selecao": bool(sessao.fotos_encontradas) and not sessao.pago,
+            "exibe_formulario_compra": (
+                bool(sessao.fotos_encontradas)
+                and not sessao.pago
+                and (not compra or compra.pago)
+            ),
+        },
     )
+
+
+@require_POST
+def criar_checkout_fotos(request, codigo):
+    """Cria um checkout para os índices selecionados pelo cliente."""
+    sessao = get_object_or_404(SessaoDigitalizacao, codigo=codigo)
+    if not sessao.fotos_encontradas or sessao.pago:
+        messages.error(request, "Esta sessão não permite uma nova compra de fotos.")
+        return redirect("resultado", codigo=sessao.codigo)
+
+    indices = []
+    try:
+        for valor in request.POST.getlist("fotos"):
+            indice = int(valor)
+            if indice < 0 or indice >= len(sessao.fotos_encontradas):
+                raise ValueError
+            if indice not in indices:
+                indices.append(indice)
+    except (TypeError, ValueError):
+        messages.error(request, "A seleção contém fotos inválidas.")
+        return redirect("resultado", codigo=sessao.codigo)
+
+    if not indices:
+        messages.error(request, "Selecione pelo menos uma foto para continuar.")
+        return redirect("resultado", codigo=sessao.codigo)
+
+    compras_anteriores = list(sessao.compras.all())
+    indices_comprados = {
+        indice
+        for compra in compras_anteriores
+        if compra.pago
+        for indice in compra.indices_fotos
+    }
+    if indices_comprados.intersection(indices):
+        messages.error(request, "Uma ou mais fotos selecionadas já foram compradas.")
+        return redirect("resultado", codigo=sessao.codigo)
+
+    compra_existente = next(
+        (
+            compra
+            for compra in compras_anteriores
+            if not compra.pago and compra.indices_fotos == indices and compra.checkout_url
+        ),
+        None,
+    )
+    if compra_existente:
+        return redirect(compra_existente.checkout_url)
+
+    indices_reservados = {
+        indice
+        for compra in compras_anteriores
+        if not compra.pago and compra.checkout_url
+        for indice in compra.indices_fotos
+    }
+    if indices_reservados.intersection(indices):
+        messages.error(
+            request,
+            "Há um checkout em andamento para uma ou mais fotos selecionadas. "
+            "Retome esse checkout antes de criar outro.",
+        )
+        return redirect("resultado", codigo=sessao.codigo)
+
+    compra = CompraFotos.objects.create(
+        sessao=sessao,
+        indices_fotos=indices,
+        valor_total=calcular_valor(len(indices), sessao.evento),
+    )
+    try:
+        service = PagamentoService()
+        resultado_url = _url_retorno_checkout(request, sessao.codigo)
+        preference = service.criar_preferencia_checkout(
+            valor=compra.valor_total,
+            descricao=f"{len(indices)} foto(s) - {sessao.evento.nome}",
+            email_cliente="",
+            codigo_sessao=compra.codigo,
+            success_url=_url_retorno_compra(
+                request, sessao.codigo, compra.codigo, "success"
+            ) if resultado_url else None,
+            failure_url=_url_retorno_compra(
+                request, sessao.codigo, compra.codigo, "failure"
+            ) if resultado_url else None,
+            pending_url=_url_retorno_compra(
+                request, sessao.codigo, compra.codigo, "pending"
+            ) if resultado_url else None,
+        )
+        compra.mercado_pago_preference_id = preference["preference_id"]
+        compra.checkout_url = preference["checkout_url"]
+        compra.pagamento_status = preference["status"] or "created"
+        _validar_checkout_url(compra.checkout_url)
+        compra.save(
+            update_fields=[
+                "mercado_pago_preference_id",
+                "checkout_url",
+                "pagamento_status",
+            ]
+        )
+    except PagamentoError as exc:
+        compra.delete()
+        messages.error(request, str(exc))
+        return redirect("resultado", codigo=sessao.codigo)
+
+    return redirect(compra.checkout_url)
 
 
 @require_POST
@@ -446,6 +690,20 @@ def webhook_mercado_pago(request):
         codigo = order.get("external_reference")
         if not codigo:
             return JsonResponse({"recebido": True})
+        compra = CompraFotos.objects.filter(codigo=codigo).first()
+        if compra:
+            if (
+                compra.mercado_pago_order_id
+                and compra.mercado_pago_order_id != str(notification_id)
+            ):
+                return JsonResponse({"recebido": True})
+            compra.mercado_pago_order_id = str(order.get("id") or notification_id)
+            compra.pagamento_status = order.get("status") or ""
+            compra.pago = compra.pago or _order_aprovada(order, compra.valor_total)
+            compra.save(
+                update_fields=["mercado_pago_order_id", "pagamento_status", "pago"]
+            )
+            return JsonResponse({"recebido": True})
         sessao = SessaoDigitalizacao.objects.filter(codigo=codigo).first()
         if not sessao:
             return JsonResponse({"recebido": True})
@@ -478,6 +736,24 @@ def webhook_mercado_pago(request):
 
     codigo = pagamento.get("external_reference")
     if not codigo:
+        return JsonResponse({"recebido": True})
+
+    compra = CompraFotos.objects.filter(codigo=codigo).first()
+    if compra:
+        preference_id = str(pagamento.get("preference_id") or "")
+        if (
+            compra.mercado_pago_preference_id
+            and preference_id
+            and preference_id != compra.mercado_pago_preference_id
+        ):
+            return JsonResponse({"recebido": True})
+
+        compra.pagamento_id = str(pagamento.get("id") or notification_id)
+        compra.pagamento_status = pagamento.get("status", "")
+        compra.pago = compra.pago or _pagamento_aprovado(
+            pagamento, compra.valor_total
+        )
+        compra.save(update_fields=["pagamento_id", "pagamento_status", "pago"])
         return JsonResponse({"recebido": True})
 
     sessao = SessaoDigitalizacao.objects.filter(codigo=codigo).first()

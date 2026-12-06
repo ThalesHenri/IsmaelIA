@@ -10,6 +10,10 @@
     {% for message in messages %}<p>{{ message }}</p>{% endfor %}
   </div>
 {% endif %}
+{% if exibe_formulario_compra %}
+  <form id="photo-purchase-form" method="post" action="{% url 'criar_checkout_fotos' sessao.codigo %}">
+    {% csrf_token %}
+{% endif %}
 <section class="resultado-section">
   <div class="container-resultado">
     <div class="resultado-header">
@@ -33,8 +37,32 @@
               <img src="{{ previa }}" alt="Prévia protegida com marca d'água" loading="lazy">
               <span class="photo-zoom-hint" aria-hidden="true">Ampliar</span>
             </button>
+            {% if exibe_formulario_compra %}
+              <label class="photo-select-control">
+                <input
+                  type="checkbox"
+                  name="fotos"
+                  value="{{ forloop.counter0 }}"
+                  data-photo-price="{{ sessao.evento.preco_unitario }}"
+                  {% if forloop.counter0 in indices_disponiveis %}checked{% else %}disabled{% endif %}
+                >
+                <span>
+                  {% if forloop.counter0 in indices_comprados %}
+                    Comprada
+                  {% elif forloop.counter0 in indices_reservados %}
+                    Checkout aberto
+                  {% else %}
+                    Selecionar
+                  {% endif %}
+                </span>
+              </label>
+            {% endif %}
             {% if sessao.pago and sessao.fotos_encontradas %}
               <a class="photo-download-link" href="{% url 'baixar_foto' sessao.codigo forloop.counter0 %}">
+                Baixar foto original
+              </a>
+            {% elif compra.pago and forloop.counter0 in compra.indices_fotos %}
+              <a class="photo-download-link" href="{% url 'baixar_foto_compra' sessao.codigo compra.codigo forloop.counter0 %}">
                 Baixar foto original
               </a>
             {% endif %}
@@ -62,27 +90,95 @@
       </dialog>
     {% endif %}
 
-    <div class="pagamento-card">
-      <h2>Adquira suas fotos</h2>
-      <p class="valor">
-        R$ {{ sessao.valor_total|floatformat:2 }}
-        <span>total · R$ {{ sessao.evento.preco_unitario|floatformat:2 }} por foto</span>
-      </p>
-      {% if not sessao.pago %}
+    {% if compra.pago %}
+      <div class="pagamento-card">
+        <h2>Compra confirmada</h2>
+        <p class="valor">R$ {{ compra.valor_total|floatformat:2 }} <span>{{ compra.indices_fotos|length }} foto(s)</span></p>
+        <span class="badge-pago">Pagamento confirmado — fotos liberadas</span>
+        <a class="btn-pagar download-all-button" href="{% url 'baixar_compra_zip' sessao.codigo compra.codigo %}">
+          Baixar fotos compradas em ZIP
+        </a>
+      </div>
+    {% endif %}
+
+    {% if sessao.pago %}
+      <div class="pagamento-card">
+        <h2>Pagamento confirmado</h2>
+        <span class="badge-pago">Fotos liberadas</span>
+        <a class="btn-pagar download-all-button" href="{% url 'baixar_fotos_zip' sessao.codigo %}">
+          Baixar todas em ZIP
+        </a>
+      </div>
+    {% endif %}
+
+    {% if compra and not compra.pago %}
+      <div class="pagamento-card">
+        <h2>Checkout em andamento</h2>
+        <p>Retome o checkout para concluir o pagamento desta seleção.</p>
+        <a class="btn-pagar" href="{{ compra.checkout_url }}">Continuar pagamento</a>
+      </div>
+    {% endif %}
+  </div>
+</section>
+{% if exibe_formulario_compra %}
+  <section class="resultado-section resultado-purchase-section">
+    <div class="container-resultado">
+      <div class="pagamento-card" id="photo-purchase-summary" data-unit-price="{{ sessao.evento.preco_unitario }}">
+        <h2>Adquira suas fotos</h2>
+        <p class="valor">
+          <span id="selected-photo-count">{{ total_disponiveis }}</span> foto(s)
+          <span>R$ <span id="selected-photo-total">{{ valor_disponivel|floatformat:2 }}</span> · R$ {{ sessao.evento.preco_unitario|floatformat:2 }} por foto</span>
+        </p>
+        <p>Finalize o pagamento com segurança no ambiente do Mercado Pago.</p>
+        <button class="btn-pagar" id="photo-purchase-submit" type="submit" {% if not total_disponiveis %}disabled{% endif %}>
+          Pagar fotos selecionadas
+        </button>
+      </div>
+    </div>
+  </section>
+  </form>
+{% elif not compra and not sessao.pago and not sessao.fotos_encontradas %}
+  <section class="resultado-section resultado-purchase-section">
+    <div class="container-resultado">
+      <div class="pagamento-card">
+        <h2>Adquira suas fotos</h2>
+        <p class="valor">
+          R$ {{ sessao.valor_total|floatformat:2 }}
+          <span>total · R$ {{ sessao.evento.preco_unitario|floatformat:2 }} por foto</span>
+        </p>
         <p>Finalize o pagamento com segurança no ambiente do Mercado Pago.</p>
         <form method="post" action="{% url 'criar_checkout_pro' sessao.codigo %}">
           {% csrf_token %}
           <button class="btn-pagar" type="submit">Pagar e receber alta resolução</button>
         </form>
-      {% else %}
-        <span class="badge-pago">Pagamento confirmado — fotos liberadas</span>
-        {% if sessao.fotos_encontradas %}
-          <a class="btn-pagar download-all-button" href="{% url 'baixar_fotos_zip' sessao.codigo %}">
-            Baixar todas em ZIP
-          </a>
-        {% endif %}
-      {% endif %}
+      </div>
     </div>
-  </div>
-</section>
+  </section>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if exibe_formulario_compra %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const form = document.getElementById("photo-purchase-form");
+  const summary = document.getElementById("photo-purchase-summary");
+  const count = document.getElementById("selected-photo-count");
+  const total = document.getElementById("selected-photo-total");
+  const submit = document.getElementById("photo-purchase-submit");
+  if (!form || !summary || !count || !total || !submit) return;
+
+  const unitPrice = Number(summary.dataset.unitPrice || 0);
+  const updateSummary = function () {
+    const selected = form.querySelectorAll('input[name="fotos"]:checked:not(:disabled)').length;
+    count.textContent = String(selected);
+    total.textContent = (selected * unitPrice).toFixed(2);
+    submit.disabled = selected === 0;
+  };
+
+  form.addEventListener("change", updateSummary);
+  updateSummary();
+});
+</script>
+{% endif %}
 {% endblock %}

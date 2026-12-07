@@ -27,9 +27,9 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = 'django-insecure-@#+o=!q5%88v01had309pl8qcw&x(=ff5q654_dph^%y)rh7qm'
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = False
 
-ALLOWED_HOSTS = ["*"]
+ALLOWED_HOSTS = ["ismaelpessoaeventos.com.br", "www.ismaelpessoaeventos.com.br", "localhost", "127.0.0.1"]
 
 # O proxy HTTPS deve sobrescrever X-Forwarded-Proto com o protocolo original.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
@@ -155,6 +155,6 @@ FACE_MATCH_THRESHOLD = 0.363
 DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 
 # Redes sociais exibidas no cabeçalho e no rodapé (deixe "" para esconder o ícone).
-SITE_INSTAGRAM_URL = ""
+SITE_INSTAGRAM_URL = "https://www.instagram.com/ismaelpessoa?fqnt=bmo0dTN5NGtpeW5v"
 SITE_FACEBOOK_URL = ""
 SITE_YOUTUBE_URL = ""

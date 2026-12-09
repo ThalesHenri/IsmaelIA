@@ -27,7 +27,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = 'django-insecure-@#+o=!q5%88v01had309pl8qcw&x(=ff5q654_dph^%y)rh7qm'
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = False
+DEBUG = True
 
 ALLOWED_HOSTS = ["ismaelpessoaeventos.com.br", "www.ismaelpessoaeventos.com.br", "localhost", "127.0.0.1"]
 

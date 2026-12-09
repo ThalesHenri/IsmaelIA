@@ -59,11 +59,11 @@
             {% endif %}
             {% if sessao.pago and sessao.fotos_encontradas %}
               <a class="photo-download-link" href="{% url 'baixar_foto' sessao.codigo forloop.counter0 %}">
-                Baixar foto original
+                Baixar esta foto
               </a>
             {% elif compra.pago and forloop.counter0 in compra.indices_fotos %}
               <a class="photo-download-link" href="{% url 'baixar_foto_compra' sessao.codigo compra.codigo forloop.counter0 %}">
-                Baixar foto original
+                Baixar esta foto
               </a>
             {% endif %}
           </article>
@@ -96,8 +96,9 @@
         <p class="valor">R$ {{ compra.valor_total|floatformat:2 }} <span>{{ compra.indices_fotos|length }} foto(s)</span></p>
         <span class="badge-pago">Pagamento confirmado — fotos liberadas</span>
         <a class="btn-pagar download-all-button" href="{% url 'baixar_compra_zip' sessao.codigo compra.codigo %}">
-          Baixar fotos compradas em ZIP
+          Baixar fotos em ZIP
         </a>
+        <p class="download-options-note">Prefere sem ZIP? Baixe cada foto pelos botões abaixo das imagens.</p>
       </div>
     {% endif %}
 
@@ -106,8 +107,9 @@
         <h2>Pagamento confirmado</h2>
         <span class="badge-pago">Fotos liberadas</span>
         <a class="btn-pagar download-all-button" href="{% url 'baixar_fotos_zip' sessao.codigo %}">
-          Baixar todas em ZIP
+          Baixar fotos em ZIP
         </a>
+        <p class="download-options-note">Prefere sem ZIP? Baixe cada foto pelo botão abaixo da imagem.</p>
       </div>
     {% endif %}
 

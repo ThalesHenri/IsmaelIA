@@ -49,7 +49,6 @@
     <div id="resultadoScan" class="resultado-scan hidden">
       <div class="resultado-badge" id="badgeTotal">0 fotos encontradas</div>
       <p id="resultadoTexto"></p>
-      <a href="#" id="linkResultado" class="btn btn-primary mt-3 hidden">Ver prévia e QR code</a>
     </div>
   </div>
 </section>
@@ -68,7 +67,6 @@ document.addEventListener('DOMContentLoaded', function() {
   const resultadoScan = document.getElementById('resultadoScan');
   const badgeTotal = document.getElementById('badgeTotal');
   const resultadoTexto = document.getElementById('resultadoTexto');
-  const linkResultado = document.getElementById('linkResultado');
   const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
   let cameraPronta = false;
 
@@ -106,17 +104,11 @@ document.addEventListener('DOMContentLoaded', function() {
     btnUpload.disabled = true;
   }
 
-  function mostrarResultado(total, texto, url) {
+  function mostrarResultado(total, texto) {
     scanStatus.style.display = 'none';
     atualizarControles();
     badgeTotal.textContent = total === 1 ? '1 foto encontrada' : total + ' fotos encontradas';
     resultadoTexto.textContent = texto;
-    if (url) {
-      linkResultado.href = url;
-      linkResultado.classList.remove('hidden');
-    } else {
-      linkResultado.classList.add('hidden');
-    }
     resultadoScan.classList.remove('hidden');
   }
 
@@ -132,14 +124,14 @@ document.addEventListener('DOMContentLoaded', function() {
       });
       const json = await resp.json();
       if (!resp.ok) {
-        mostrarResultado(0, json.erro || 'Não foi possível analisar a foto.', null);
+        mostrarResultado(0, json.erro || 'Não foi possível analisar a foto.');
       } else if (json.total === 0) {
-        mostrarResultado(0, 'Não encontramos você nas fotos deste evento. Tente outra foto, de frente e com boa luz.', null);
+        mostrarResultado(0, 'Não encontramos você nas fotos deste evento. Tente outra foto, de frente e com boa luz.');
       } else {
-        mostrarResultado(json.total, "Clique abaixo para ver a prévia com marca d'água e o QR code de pagamento.", json.url);
+        window.location.assign(json.url);
       }
     } catch (e) {
-      mostrarResultado(0, 'Erro de conexão. Tente novamente.', null);
+      mostrarResultado(0, 'Erro de conexão. Tente novamente.');
     }
   }
 

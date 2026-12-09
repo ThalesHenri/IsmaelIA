@@ -252,6 +252,8 @@ class DigitalizacaoTests(TestCase):
         self.assertContains(response, "Selecione o evento")
         self.assertContains(response, "Evento público")
         self.assertNotContains(response, "Evento privado")
+        self.assertContains(response, "window.location.assign(json.url)")
+        self.assertNotContains(response, 'id="linkResultado"')
 
     @patch(
         "main.views.digitalizacao_view.facial.buscar_fotos_por_rosto",
@@ -348,12 +350,12 @@ class WatermarkedPreviewTests(TestCase):
     def test_preview_uses_the_site_logo_as_a_visible_watermark(self):
         with tempfile.TemporaryDirectory() as pasta_temporaria:
             caminho_foto = Path(pasta_temporaria) / "foto.jpg"
-            Image.new("RGB", (900, 600), color=(18, 18, 18)).save(caminho_foto)
+            Image.new("RGB", (1200, 800), color=(18, 18, 18)).save(caminho_foto)
             with override_settings(FOTOS_EVENTO_DIR=pasta_temporaria):
                 previa = facial.gerar_previa("foto.jpg")
 
         imagem_resultado = np.asarray(Image.open(BytesIO(previa)).convert("RGB"))
-        self.assertEqual(imagem_resultado.shape, (600, 900, 3))
+        self.assertEqual(imagem_resultado.shape, (480, 720, 3))
         self.assertGreater(float(imagem_resultado.mean()), 18)
 
 
@@ -469,6 +471,9 @@ class PhotoDownloadTests(TestCase):
             response,
             reverse("baixar_foto", args=[self.sessao.codigo, 0]),
         )
+        self.assertContains(response, "Baixar fotos em ZIP")
+        self.assertContains(response, "Prefere sem ZIP?")
+        self.assertContains(response, "Baixar esta foto")
         self.assertContains(response, 'id="photo-lightbox"')
         self.assertContains(response, "Ajustar à tela")
 

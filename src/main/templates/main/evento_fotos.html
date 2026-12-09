@@ -63,8 +63,11 @@
       <span class="photographer-eyebrow">GALERIA PRIVADA</span>
       <h2>Fotos enviadas</h2>
     </div>
+    {% if fotos_na_raiz %}
+      <a class="event-photos-link" href="#fotos-na-raiz">Vincular fotos da raiz</a>
+    {% endif %}
   </div>
-  {% if fotos %}
+  {% if fotos or fotos_na_raiz %}
     <div class="uploaded-photo-grid">
       {% for foto in fotos %}
         <article class="uploaded-photo">
@@ -80,48 +83,54 @@
           </div>
         </article>
       {% endfor %}
-    </div>
-  {% else %}
-    <div class="photographer-card empty-events">
-      <h2>Nenhuma foto enviada ainda</h2>
-      <p>Selecione os arquivos acima para começar a montar esta galeria.</p>
-    </div>
-  {% endif %}
-  {% if fotos_na_raiz %}
-    <div class="photo-library-heading">
-      <div>
-        <span class="photographer-eyebrow">ARQUIVOS NÃO VINCULADOS</span>
-        <h2>Fotos na raiz</h2>
-      </div>
-    </div>
-    <div class="uploaded-photo-grid">
       {% for nome in fotos_na_raiz %}
-        <article class="uploaded-photo">
-          <img
-            class="uploaded-photo-preview"
-            src="{% url 'fotografo_foto_raiz_preview' nome %}"
-            alt="Prévia da foto {{ nome }} na raiz"
-            loading="lazy"
+        <article class="uploaded-photo"{% if forloop.first %} id="fotos-na-raiz"{% endif %}>
+          <button
+            class="uploaded-photo-expand"
+            type="button"
+            data-photo-src="{% url 'fotografo_foto_raiz_preview' nome %}"
+            aria-label="Ampliar foto {{ nome }}"
           >
+            <img
+              class="uploaded-photo-preview"
+              src="{% url 'fotografo_foto_raiz_preview' nome %}"
+              alt="Prévia da foto {{ nome }} na raiz"
+              loading="lazy"
+            >
+          </button>
           <div class="uploaded-photo-caption">
             <strong>{{ nome }}</strong>
-            <span>Arquivo na raiz; não vinculado a um evento</span>
+            <span>Foto na raiz; ainda não vinculada</span>
             <form method="post" action="{% url 'vincular_foto_raiz' %}" class="photographer-form">
               {% csrf_token %}
               <input type="hidden" name="nome" value="{{ nome }}">
-              <label for="evento-foto-{{ forloop.counter }}">Vincular ao evento</label>
-              <select id="evento-foto-{{ forloop.counter }}" name="evento" required>
-                {% for evento_disponivel in eventos_disponiveis %}
-                  <option value="{{ evento_disponivel.pk }}" {% if evento_disponivel.pk == evento.pk %}selected{% endif %}>
-                    {{ evento_disponivel.nome }}
-                  </option>
-                {% endfor %}
-              </select>
-              <button class="photographer-button" type="submit">Vincular foto</button>
+              <input type="hidden" name="evento" value="{{ evento.pk }}">
+              <button class="photographer-button" type="submit">Vincular foto ao evento</button>
             </form>
           </div>
         </article>
       {% endfor %}
+    </div>
+    {% if fotos_na_raiz %}
+      <dialog class="photo-lightbox" id="photo-lightbox" aria-label="Visualização ampliada da foto">
+        <div class="photo-lightbox-toolbar">
+          <span id="photo-lightbox-count" aria-live="polite"></span>
+          <button type="button" class="lightbox-control" data-zoom-out aria-label="Diminuir zoom">−</button>
+          <button type="button" class="lightbox-control" data-zoom-reset>Ajustar à tela</button>
+          <button type="button" class="lightbox-control" data-zoom-in aria-label="Aumentar zoom">+</button>
+          <button type="button" class="lightbox-control lightbox-close" data-lightbox-close aria-label="Fechar visualização">Fechar</button>
+        </div>
+        <button type="button" class="lightbox-navigation lightbox-previous" data-lightbox-previous aria-label="Foto anterior">‹</button>
+        <div class="photo-lightbox-stage" id="photo-lightbox-stage">
+          <img id="photo-lightbox-image" alt="Prévia protegida ampliada">
+        </div>
+        <button type="button" class="lightbox-navigation lightbox-next" data-lightbox-next aria-label="Próxima foto">›</button>
+      </dialog>
+    {% endif %}
+  {% else %}
+    <div class="photographer-card empty-events">
+      <h2>Nenhuma foto enviada ainda</h2>
+      <p>Selecione os arquivos acima para começar a montar esta galeria.</p>
     </div>
   {% endif %}
   {% if pagina.has_other_pages %}
@@ -198,7 +207,6 @@ document.addEventListener("DOMContentLoaded", function () {
     progressPercent.textContent = "0%";
     feedback.textContent = "";
     submit.disabled = true;
-    input.disabled = true;
     submit.textContent = "Enviando...";
 
     xhr.open("POST", form.action || window.location.href);

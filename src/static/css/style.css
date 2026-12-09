@@ -249,13 +249,15 @@ button:disabled, .btn:disabled { opacity: 0.4; cursor: not-allowed; }
   width: fit-content;
   margin: 0;
   padding: 14px 20px;
-  background: rgba(110, 110, 110, 0.78);
   font-size: clamp(2.7rem, 6.4vw, 5.4rem);
   letter-spacing: -0.01em;
   line-height: 1.02;
   text-transform: uppercase;
 }
-.hero h1 .fino { display: block; font-weight: 200; }
+.hero h1 .fino { 
+  display: block; font-weight: 200; 
+  
+}
 .hero h1 strong { display: block; font-weight: 800; }
 .hero-linha {
   display: block;
@@ -790,7 +792,28 @@ button:disabled, .btn:disabled { opacity: 0.4; cursor: not-allowed; }
   font-size: 0.68rem;
   font-weight: 700;
 }
-.photo-download-link { display: inline-block; margin-top: 8px; color: var(--text); font-size: 0.76rem; font-weight: 600; text-underline-offset: 4px; }
+.photo-download-link {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  margin-top: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--gold-light);
+  border-radius: 999px;
+  background: var(--gold);
+  color: #000;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-align: center;
+  text-decoration: none;
+  text-underline-offset: 4px;
+  transition: background-color 160ms ease, transform 160ms ease;
+}
+.photo-download-link:hover { background: var(--gold-light); }
+.photo-download-link:active { transform: scale(0.98); }
+.download-options-note { margin: 12px 0 0; color: var(--muted); font-size: 0.82rem; }
 .photo-lightbox {
   width: min(96vw, 1280px);
   height: min(92vh, 900px);
@@ -968,6 +991,8 @@ button:disabled, .btn:disabled { opacity: 0.4; cursor: not-allowed; }
 .photo-library-heading { margin-bottom: 18px; }
 .uploaded-photo-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .uploaded-photo { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.uploaded-photo-expand { display: block; width: 100%; padding: 0; border: 0; background: transparent; cursor: zoom-in; }
+.uploaded-photo-expand:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
 .uploaded-photo-preview { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--surface-2); }
 .uploaded-photo-caption { display: grid; gap: 5px; padding: 12px; }
 .uploaded-photo-caption strong { overflow: hidden; font-size: 0.72rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }

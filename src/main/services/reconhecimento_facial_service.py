@@ -247,7 +247,7 @@ def caminho_foto_seguro(nome_relativo: str) -> Path:
     return caminho
 
 
-def gerar_previa(nome_relativo: str, largura_max: int = 900) -> bytes:
+def gerar_previa(nome_relativo: str, largura_max: int = 720) -> bytes:
     """Gera um JPEG reduzido com o logo repetido como marca d'água."""
     img = _ler_imagem_arquivo(caminho_foto_seguro(nome_relativo))
     if img is None:
@@ -265,7 +265,7 @@ def gerar_previa(nome_relativo: str, largura_max: int = 900) -> bytes:
     if logo is None or logo.ndim != 3 or logo.shape[2] not in (3, 4):
         raise ValueError("Não foi possível ler o logo da marca d'água.")
 
-    largura_logo = min(w, max(1, int(w * 0.22)))
+    largura_logo = min(w, max(1, int(w * 0.34)))
     altura_logo = max(1, int(logo.shape[0] * largura_logo / logo.shape[1]))
     logo = cv2.resize(logo, (largura_logo, altura_logo), interpolation=cv2.INTER_AREA)
     logo_bgr = logo[:, :, :3]
@@ -298,7 +298,7 @@ def gerar_previa(nome_relativo: str, largura_max: int = 900) -> bytes:
                 regiao * (1 - mascara) + marca * mascara
             ).astype(np.uint8)
 
-    ok, buffer = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 80])
+    ok, buffer = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 60])
     if not ok:
         raise ValueError("Falha ao gerar a prévia.")
     return buffer.tobytes()
